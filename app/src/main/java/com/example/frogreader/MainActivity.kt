@@ -1765,7 +1765,6 @@ private fun FrogNavigationBar(
     reserveImportSpace: Boolean,
     importButtonSize: Dp,
 ) {
-    val colors = MaterialTheme.colorScheme
     val dock = LocalFrogColors.current.dock
     val actionSpace by animateDpAsState(
         if (reserveImportSpace) importButtonSize + ImportButtonGap else 0.dp,
@@ -1785,14 +1784,14 @@ private fun FrogNavigationBar(
             Row(
                 modifier = Modifier.weight(1f)
                     .clip(RoundedCornerShape(24.dp))
-                    .background(colors.surfaceContainerHigh)
+                    .background(dock.container)
                     .selectableGroup()
                     .padding(4.dp)
                     .drawBehind {
                         val width = (size.width - 4.dp.toPx()) / 2f
                         val progress = if (layoutDirection == LayoutDirection.Rtl) 1f - tabProgress() else tabProgress()
                         drawRoundRect(
-                            color = dock.action,
+                            color = dock.selection,
                             topLeft = Offset((size.width - width) * progress, 0f),
                             size = Size(width, size.height),
                             cornerRadius = CornerRadius(20.dp.toPx()),
@@ -1835,7 +1834,7 @@ private fun DockTab(
     modifier: Modifier = Modifier,
 ) {
     val dock = LocalFrogColors.current.dock
-    val inactive = MaterialTheme.colorScheme.onSurfaceVariant
+    val inactive = dock.content
     val painter = rememberVectorPainter(icon)
     val labelProgress = { (selectionProgress() * 2f - 1f).coerceIn(0f, 1f) }
     Row(
@@ -1849,7 +1848,7 @@ private fun DockTab(
     ) {
         Canvas(Modifier.size(22.dp)) {
             val coverage = ((selectionProgress() - .42f) / .16f).coerceIn(0f, 1f)
-            val tint = lerp(inactive, dock.onAction, coverage)
+            val tint = lerp(inactive, dock.onSelection, coverage)
             with(painter) { draw(size, colorFilter = ColorFilter.tint(tint)) }
         }
         Text(
@@ -1865,7 +1864,7 @@ private fun DockTab(
                 .graphicsLayer { alpha = labelProgress() }
                 .padding(start = 7.dp),
             style = MaterialTheme.typography.labelLarge,
-            color = dock.onAction,
+            color = dock.onSelection,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )

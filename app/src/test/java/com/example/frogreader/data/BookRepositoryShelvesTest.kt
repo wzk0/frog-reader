@@ -96,7 +96,7 @@ class BookRepositoryShelvesTest {
         val reopened = BookRepository(context = null).shelves.value.associateBy { it.id }
 
         assertEquals(ShelfSortMode.TITLE, reopened.getValue(first.id).sortMode)
-        assertEquals(ShelfSortMode.LAST_READ, reopened.getValue(second.id).sortMode)
+        assertEquals(ShelfSortMode.FOLLOW_LIBRARY, reopened.getValue(second.id).sortMode)
     }
 
     @Test

@@ -217,3 +217,29 @@ private val previewReading = ReadingLogEntry("reading-preview", previewBook.titl
         }
     }
 }
+
+@Preview(name = "技术信息 · 浅色", widthDp = 380, heightDp = 540)
+@Composable private fun TechnicalLight() = TechnicalPreview(AppTheme.WHITE)
+
+@Preview(name = "技术信息 · 窄屏大字", widthDp = 320, heightDp = 880, fontScale = 1.4f)
+@Composable private fun TechnicalDark() = TechnicalPreview(AppTheme.OLED)
+
+@Preview(name = "技术信息 · 米色", widthDp = 360, heightDp = 580)
+@Composable private fun TechnicalBeige() = TechnicalPreview(AppTheme.SEPIA)
+
+@Composable
+private fun TechnicalPreview(theme: AppTheme) {
+    val book = previewBook.copy(
+        title = "长篇小说选集（修订版）",
+        additionalMetadata = mapOf("出版机构" to "青蛙出版社", "版本" to "2026 年修订版"),
+    )
+    FrogReaderTheme(theme) {
+        Surface(Modifier.fillMaxSize()) {
+            BookTechnicalAccordionCard(
+                state = BookInfoState(book = book, fileAvailable = true, sizeBytes = 6401208L),
+                book = book,
+                initiallyExpanded = true,
+            )
+        }
+    }
+}

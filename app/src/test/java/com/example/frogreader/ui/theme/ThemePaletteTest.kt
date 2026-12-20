@@ -224,7 +224,7 @@ class ThemePaletteTest {
         // The rejected palette mixed yellow canvas and olive controls. Neutrals
         // may have a slight cool cast, but must not drift back toward cream/olive.
         listOf(s.surface, s.surfaceContainerLow, s.surfaceContainer, s.surfaceContainerHigh,
-            s.surfaceContainerHighest, s.secondaryContainer, s.outlineVariant).forEach { color ->
+            s.surfaceContainerHighest, s.outlineVariant).forEach { color ->
             assertTrue("neutral has yellow cast: $color", color.blue >= color.red)
             assertTrue("neutral has olive cast: $color", color.blue >= color.green)
             assertTrue("neutral is too saturated: $color",
@@ -459,8 +459,24 @@ class ThemePaletteTest {
             assertContrast("$label add button", colors.onAction, colors.action)
         }
         val midnight = palettes.first { it.first == AppTheme.OLED.name }.second
-        assertEquals(midnight.selection, midnight.action)
-        assertEquals(midnight.onSelection, midnight.onAction)
+        val scheme = colorSchemeFor(AppTheme.OLED)
+        assertEquals(scheme.secondaryContainer, midnight.selection)
+        assertEquals(scheme.onSecondaryContainer, midnight.onSelection)
+        assertEquals(scheme.primary, midnight.action)
+        assertTrue(midnight.action != midnight.selection)
+    }
+
+    @Test
+    fun `Midnight separates accent containers and orders surfaces above the black canvas`() {
+        val s = colorSchemeFor(AppTheme.OLED)
+        assertEquals(Color.Black, s.surface)
+        assertTrue(s.primary != s.primaryContainer)
+        assertContrast("primary container", s.onPrimaryContainer, s.primaryContainer)
+        assertEquals(colorSchemeFor(AppTheme.WHITE).primaryFixed, s.primaryFixed)
+        val levels = listOf(s.surface, s.surfaceContainerLowest, s.surfaceContainerLow,
+            s.surfaceContainer, s.surfaceContainerHigh, s.surfaceContainerHighest)
+        assertTrue(levels.zipWithNext().all { (a, b) -> a.luminance() < b.luminance() })
+        levels.forEach { assertContrast("secondary text", s.onSurfaceVariant, it) }
     }
 
     @Test

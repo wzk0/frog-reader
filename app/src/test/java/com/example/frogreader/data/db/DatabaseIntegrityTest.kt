@@ -232,7 +232,15 @@ class DatabaseIntegrityTest {
         val db = DatabaseManager.getDatabase(root)
         db.bookDao().saveBookEntity(book("schema-fixture"))
         assertEquals("Title schema-fixture", db.bookDao().getBookById("schema-fixture")?.title)
-        assertEquals(3L, inspect(root) { it.longValue("PRAGMA user_version") })
+        assertEquals(5L, inspect(root) { it.longValue("PRAGMA user_version") })
+    }
+
+    // These tests seed with current DAOs before reconstructing the original v1/v2 tables.
+    private fun SQLiteConnection.restorePreSortSchema() {
+        execSQL("ALTER TABLE book_progress DROP COLUMN chapter_fraction")
+        execSQL("ALTER TABLE books DROP COLUMN source_name")
+        execSQL("ALTER TABLE books DROP COLUMN source_folder")
+        execSQL("ALTER TABLE shelves DROP COLUMN sort_mode")
     }
 
     @Test
@@ -253,7 +261,7 @@ class DatabaseIntegrityTest {
         inspect(root) { connection ->
             // v1 and v2 share table layouts. Reproduce v1's derived decomposed-Unicode text,
             // while leaving the exact source data and every stable integer key untouched.
-            connection.execSQL("ALTER TABLE shelves DROP COLUMN sort_mode")
+            connection.restorePreSortSchema()
             for (table in DatabaseSearchTables.all) {
                 connection.execSQL("UPDATE ${table.fts} SET ${table.columns.first()} = 'іжа и мріі'")
             }
@@ -269,7 +277,7 @@ class DatabaseIntegrityTest {
         assertEquals(0.6f, db.bookDao().getProgressByBookId("preserved")?.fraction)
         assertEquals(123L, db.statsAndAchievementsDao().getDailyStat("2026-10-29")?.seconds)
         inspect(root) { connection ->
-            assertEquals(3L, connection.longValue("PRAGMA user_version"))
+            assertEquals(5L, connection.longValue("PRAGMA user_version"))
             DatabaseIntegrityChecks.validateSearchIndexes(connection)
             for (table in DatabaseSearchTables.all) {
                 assertEquals(table.fts, 1L, connection.longValue("SELECT count(*) FROM ${table.fts} WHERE ${table.fts} MATCH 'їжа'"))
@@ -286,7 +294,7 @@ class DatabaseIntegrityTest {
         old.bookDao().saveBookEntity(book("first", "shelf"))
         DatabaseManager.closeForFilesRoot(root)
         inspect(root) { connection ->
-            connection.execSQL("ALTER TABLE shelves DROP COLUMN sort_mode")
+            connection.restorePreSortSchema()
             connection.execSQL("PRAGMA user_version = 2")
         }
 
@@ -323,6 +331,7 @@ class DatabaseIntegrityTest {
         DatabaseManager.getDatabase(root).bookDao().saveBookEntity(book("preserved"))
         DatabaseManager.closeForFilesRoot(root)
         inspect(root) { connection ->
+            connection.restorePreSortSchema()
             connection.execSQL("UPDATE books_fts SET title = 'original old index'")
             // Force a failure after the migration has already rebuilt the preceding FTS tables.
             connection.execSQL("DROP TABLE reading_log_fts")

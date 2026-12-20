@@ -1286,11 +1286,15 @@ private fun categoryPalette(category: ReleaseCategory): CategoryPalette {
 
 internal fun appUiLocale(): Locale = Locale.ENGLISH
 
-internal fun formatReleaseDate(raw: String?, locale: Locale = appUiLocale()): String? {
+internal fun formatReleaseDate(
+    raw: String?,
+    locale: Locale = appUiLocale(),
+    zone: ZoneId = ZoneId.systemDefault(),
+): String? {
     val text = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
     val formatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale)
     return runCatching {
-        Instant.parse(text).atZone(ZoneId.systemDefault()).toLocalDate().format(formatter)
+        Instant.parse(text).atZone(zone).toLocalDate().format(formatter)
     }.recoverCatching {
         LocalDate.parse(text.take(10)).format(formatter)
     }.getOrElse { text }

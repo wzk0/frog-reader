@@ -112,8 +112,9 @@ class UpdateChangelogParserTest {
         val previous = Locale.getDefault()
         Locale.setDefault(Locale.forLanguageTag("uk"))
         try {
-            val formattedDate = formatReleaseDate("2026-12-02T18:30:00Z")
+            val formattedDate = formatReleaseDate("2026-12-02T18:30:00Z", zone = java.time.ZoneOffset.UTC)
             assertEquals("Dec 2, 2026", formattedDate)
+            assertEquals("Dec 3, 2026", formatReleaseDate("2026-12-02T18:30:00Z", zone = java.time.ZoneOffset.ofHours(8)))
 
             assertEquals("152 MB", formatUpdateBytes(151_821_711L))
             assertEquals("33.1 MB", formatUpdateBytes(33_100_000L))

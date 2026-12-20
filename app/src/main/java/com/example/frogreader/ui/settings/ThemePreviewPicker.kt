@@ -62,7 +62,7 @@ import com.example.frogreader.data.AppTheme
 import com.example.frogreader.ui.theme.ThemePreviewCoverColors
 import com.example.frogreader.ui.theme.appColorSchemeFor
 import com.example.frogreader.ui.theme.displayNameRes
-import com.example.frogreader.ui.theme.floatingSurface
+import com.example.frogreader.ui.components.cardSurface
 import com.example.frogreader.ui.theme.isDark
 import com.example.frogreader.ui.theme.themePreviewCoverColorsFor
 
@@ -191,10 +191,10 @@ private fun MiniLibrary(
         // Scale the entire drawing together; device font size affects only the real labels.
         val unit = maxWidth / 114f
         val cornerRadius = unit * 16
-        val cardSurface = if (dark) scheme.surfaceContainerHighest else scheme.floatingSurface
+        val cardSurface = scheme.cardSurface
         val placeholder = lerp(cardSurface, scheme.onSurface, if (dark) .24f else .1f)
-        val selectedTab = if (dark) scheme.secondaryContainer else scheme.primaryContainer
-        val onSelectedTab = if (dark) scheme.onSecondaryContainer else scheme.onPrimaryContainer
+        val selectedTab = scheme.secondaryContainer
+        val onSelectedTab = scheme.onSecondaryContainer
         Surface(
             modifier = Modifier
                 .fillMaxSize()
@@ -215,7 +215,7 @@ private fun MiniLibrary(
                     )
                 },
             shape = RoundedCornerShape(cornerRadius),
-            color = if (dark) scheme.surfaceContainerHigh else scheme.background,
+            color = scheme.surface,
             tonalElevation = 0.dp,
         ) {
             Column(
@@ -263,7 +263,7 @@ private fun MiniLibrary(
                 Surface(
                     modifier = Modifier.fillMaxWidth().height(unit * 26),
                     shape = RoundedCornerShape(50),
-                    color = cardSurface,
+                    color = if (dark) scheme.surfaceContainerHigh else scheme.surfaceContainerLowest,
                     tonalElevation = 0.dp,
                 ) {
                     Row(

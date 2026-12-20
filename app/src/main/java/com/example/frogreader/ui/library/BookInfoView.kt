@@ -1104,8 +1104,6 @@ private fun BookEditionDetailsCard(book: Book) {
 
     if (pairedFacts.isEmpty() && wideFacts.isEmpty()) return
 
-    val largeText = LocalDensity.current.fontScale > 1.25f
-
     ReadingLogSection {
         Text(
             text = stringResource(R.string.book_details_edition),
@@ -1113,34 +1111,29 @@ private fun BookEditionDetailsCard(book: Book) {
             fontWeight = FontWeight.SemiBold,
         )
 
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val singleColumn = maxWidth < 300.dp || largeText
-            if (singleColumn) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    (pairedFacts + wideFacts).forEach { fact -> EditionFactTile(fact, Modifier.fillMaxWidth()) }
-                }
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    pairedFacts.chunked(2).forEach { pair ->
-                        if (pair.size == 2) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(IntrinsicSize.Min),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                EditionFactTile(pair[0], Modifier.weight(1f).fillMaxHeight())
-                                EditionFactTile(pair[1], Modifier.weight(1f).fillMaxHeight())
-                            }
-                        } else {
-                            EditionFactTile(pair[0], Modifier.fillMaxWidth())
-                        }
-                    }
-                    wideFacts.forEach { fact ->
-                        EditionFactTile(fact, Modifier.fillMaxWidth())
+        BookFactGrid(pairedFacts, wideFacts)
+    }
+}
+
+@Composable
+private fun BookFactGrid(pairedFacts: List<EditionFact>, wideFacts: List<EditionFact> = emptyList()) {
+    val singleColumn = LocalDensity.current.fontScale > 1.25f
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val columns = if (singleColumn || maxWidth < 300.dp) 1 else 2
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            pairedFacts.chunked(columns).forEach { row ->
+                if (row.size == 1) {
+                    EditionFactTile(row.first(), Modifier.fillMaxWidth())
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        row.forEach { EditionFactTile(it, Modifier.weight(1f).fillMaxHeight()) }
                     }
                 }
             }
+            wideFacts.forEach { EditionFactTile(it, Modifier.fillMaxWidth()) }
         }
     }
 }
@@ -1151,10 +1144,9 @@ private fun EditionFactTile(
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
-    val logColors = LocalFrogColors.current.readingLog
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
-    var copied by remember { mutableStateOf(false) }
+    var copied by remember(fact.value) { mutableStateOf(false) }
 
     LaunchedEffect(copied) {
         if (copied) {
@@ -1165,9 +1157,8 @@ private fun EditionFactTile(
 
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(13.dp),
-        color = logColors.noteContainer,
-        border = BorderStroke(1.dp, logColors.noteBorder),
+        shape = RoundedCornerShape(16.dp),
+        color = colors.surfaceContainerHigh,
         tonalElevation = 0.dp,
     ) {
         Row(
@@ -1308,152 +1299,82 @@ private fun BookReadingHistoryCard(
 }
 
 @Composable
-private fun BookTechnicalAccordionCard(
+internal fun BookTechnicalAccordionCard(
     state: BookInfoState,
     book: Book,
+    initiallyExpanded: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
-    val logColors = LocalFrogColors.current.readingLog
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    var embeddedExpanded by rememberSaveable { mutableStateOf(false) }
-    val formatLabel = state.fileInfo?.label ?: book.format.name
-    val summary = listOfNotNull(
-        formatLabel,
-        state.sizeBytes.takeIf { it > 0L }?.let(::formatFileSize),
-    ).joinToString(" · ")
+    var expanded by rememberSaveable(book.id) { mutableStateOf(initiallyExpanded) }
+    var embeddedExpanded by rememberSaveable(book.id) { mutableStateOf(initiallyExpanded) }
+    val format = state.fileInfo?.label ?: book.format.name
+    val size = state.sizeBytes.takeIf { it > 0L }?.let(::formatFileSize)
 
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        color = colors.surfaceContainerLowest,
-        contentColor = colors.onSurface,
-        border = BorderStroke(1.dp, logColors.cardBorder),
-        tonalElevation = 0.dp,
-    ) {
-        Column(Modifier.animateContentSize(tween(220))) {
+    ReadingLogSection {
+        Column {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(role = Role.Button, onClick = { expanded = !expanded })
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                    .clickable(role = Role.Button) { expanded = !expanded }
+                    .heightIn(min = 48.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Surface(
-                    modifier = Modifier.size(38.dp),
-                    shape = RoundedCornerShape(11.dp),
-                    color = colors.secondaryContainer,
-                    contentColor = colors.onSecondaryContainer,
-                    tonalElevation = 0.dp,
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.Description, null, Modifier.size(19.dp))
-                    }
-                }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = stringResource(R.string.book_info_technical),
-                        style = MaterialTheme.typography.titleSmall,
+                        stringResource(R.string.book_info_technical),
+                        style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                     )
-                    if (summary.isNotBlank()) {
-                        Text(
-                            text = summary,
-                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                            color = colors.onSurfaceVariant,
-                        )
-                    }
+                    Text(
+                        listOfNotNull(format, size).joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                        color = colors.onSurfaceVariant,
+                    )
                 }
-                Icon(
-                    imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                    contentDescription = null,
-                    tint = colors.onSurfaceVariant,
-                )
+                BookInfoChevron(expanded)
             }
-
-            AnimatedVisibility(
-                visible = expanded,
-                enter = fadeIn(tween(150)) + expandVertically(tween(200)),
-                exit = fadeOut(tween(120)) + shrinkVertically(tween(180)),
-            ) {
+            AnimatedVisibility(visible = expanded) {
                 Column(
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                    modifier = Modifier.padding(top = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    HorizontalDivider(color = logColors.noteBorder)
-
                     if (state.fileAvailable) {
                         val fileName = bookTransferName(book.title, bookTransferFormat(book.format, state.fileInfo?.label))
-                        TechnicalKeyValueRow(
-                            label = stringResource(R.string.book_info_filename),
-                            value = fileName,
-                            copyable = true,
+                        EditionFactTile(
+                            EditionFact(stringResource(R.string.book_info_filename), fileName, copyable = true),
+                            Modifier.fillMaxWidth(),
                         )
                     }
-
-                    val techPairs = buildList {
-                        add(stringResource(R.string.details_format) to formatLabel)
-                        if (state.sizeBytes > 0L) add(stringResource(R.string.book_info_size) to formatFileSize(state.sizeBytes))
-                        state.fileInfo?.charset?.let { add(stringResource(R.string.book_info_encoding) to it) }
+                    BookFactGrid(buildList {
+                        add(EditionFact(stringResource(R.string.details_format), format))
+                        if (size != null) add(EditionFact(stringResource(R.string.book_info_size), size))
+                        state.fileInfo?.charset?.let { add(EditionFact(stringResource(R.string.book_info_encoding), it)) }
                         if (book.addedAtMillis > 0L) {
-                            add(stringResource(R.string.details_added) to DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(book.addedAtMillis)))
+                            val date = DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(book.addedAtMillis))
+                            add(EditionFact(stringResource(R.string.details_added), date))
                         }
-                    }
-                    techPairs.chunked(2).forEach { pair ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        ) {
-                            TechnicalKeyValueRow(
-                                label = pair[0].first,
-                                value = pair[0].second,
-                                modifier = Modifier.weight(1f),
-                            )
-                            if (pair.size == 2) {
-                                TechnicalKeyValueRow(
-                                    label = pair[1].first,
-                                    value = pair[1].second,
-                                    modifier = Modifier.weight(1f),
-                                )
-                            } else {
-                                Spacer(Modifier.weight(1f))
-                            }
-                        }
-                    }
-
-                    if (book.additionalMetadata.isNotEmpty()) {
-                        HorizontalDivider(color = logColors.noteBorder)
-                        Surface(
-                            onClick = { embeddedExpanded = !embeddedExpanded },
-                            shape = RoundedCornerShape(12.dp),
-                            color = logColors.noteContainer,
-                            border = BorderStroke(1.dp, logColors.noteBorder),
-                            tonalElevation = 0.dp,
-                        ) {
+                    })
+                    val metadata = book.additionalMetadata
+                    if (metadata.isNotEmpty()) {
+                        Column {
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                    .clickable(role = Role.Button) { embeddedExpanded = !embeddedExpanded }
+                                    .heightIn(min = 48.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
-                                    text = stringResource(R.string.book_details_embedded_count, book.additionalMetadata.size),
+                                    stringResource(R.string.book_details_embedded_count, metadata.size),
                                     modifier = Modifier.weight(1f),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = colors.onSurface,
+                                    style = MaterialTheme.typography.titleSmall,
                                 )
-                                Icon(
-                                    imageVector = if (embeddedExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                    tint = colors.onSurfaceVariant,
-                                )
+                                BookInfoChevron(embeddedExpanded)
                             }
-                        }
-                        if (embeddedExpanded) {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                book.additionalMetadata.forEach { (key, value) ->
-                                    TechnicalKeyValueRow(label = key, value = value)
+                            AnimatedVisibility(embeddedExpanded) {
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    metadata.forEach { (key, value) ->
+                                        EditionFactTile(EditionFact(key, value), Modifier.fillMaxWidth())
+                                    }
                                 }
                             }
                         }
@@ -1465,61 +1386,14 @@ private fun BookTechnicalAccordionCard(
 }
 
 @Composable
-private fun TechnicalKeyValueRow(
-    label: String,
-    value: String,
-    modifier: Modifier = Modifier,
-    copyable: Boolean = false,
-) {
-    val colors = MaterialTheme.colorScheme
-    val context = LocalContext.current
-    val haptic = LocalHapticFeedback.current
-    var copied by remember { mutableStateOf(false) }
-
-    LaunchedEffect(copied) {
-        if (copied) {
-            delay(1600)
-            copied = false
-        }
-    }
-
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = colors.onSurfaceVariant,
-            )
-            SelectionContainer {
-                Text(
-                    text = value,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
-                    color = colors.onSurface,
-                )
-            }
-        }
-        if (copyable) {
-            IconButton(
-                onClick = {
-                    copyTextToClipboard(context, label, value)
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    copied = true
-                },
-                modifier = Modifier.size(36.dp),
-            ) {
-                Icon(
-                    imageVector = if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
-                    contentDescription = stringResource(if (copied) R.string.book_details_copied else R.string.book_details_copy),
-                    modifier = Modifier.size(16.dp),
-                    tint = if (copied) colors.primary else colors.onSurfaceVariant,
-                )
-            }
-        }
-    }
+private fun BookInfoChevron(expanded: Boolean) {
+    val rotation = animateFloatAsState(if (expanded) 180f else 0f, label = "bookInfoChevron")
+    Icon(
+        Icons.Rounded.ExpandMore,
+        contentDescription = stringResource(if (expanded) R.string.fab_menu_expanded else R.string.fab_menu_collapsed),
+        modifier = Modifier.graphicsLayer { rotationZ = rotation.value },
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 internal fun formatSeriesBadge(series: String?, number: Float?): String? {
