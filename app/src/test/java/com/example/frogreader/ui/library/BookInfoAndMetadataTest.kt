@@ -7,6 +7,7 @@ import com.example.frogreader.data.BookRepository
 import com.example.frogreader.data.model.Book
 import com.example.frogreader.data.model.BookFormat
 import com.example.frogreader.data.model.EditableBookMetadata
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -23,6 +24,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.mockito.Mockito.*
 import java.io.File
+import kotlin.coroutines.ContinuationInterceptor
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class BookInfoAndMetadataTest {
@@ -148,21 +150,26 @@ class BookInfoAndMetadataTest {
         val book = addBook(repository)
         val app = mockApp(repository)
 
-        val viewModel = BookInfoViewModel(app, book.id)
-        val initialState = viewModel.state.value
+        // Queue the first Main launch until we suspend, so even a cached file cannot
+        // finish loading before we inspect the constructor's optimistic state.
+        Dispatchers.setMain(coroutineContext[ContinuationInterceptor] as CoroutineDispatcher)
+        try {
+            val viewModel = BookInfoViewModel(app, book.id)
+            val initialState = viewModel.state.value
+            assertFalse(initialState.loading)
+            assertTrue("fileAvailable must be true immediately on initialization", initialState.fileAvailable)
+            assertTrue(initialState.fileLoading)
 
-        assertFalse(initialState.loading)
-        assertTrue("fileAvailable must be true immediately on initialization", initialState.fileAvailable)
-        assertTrue(initialState.fileLoading)
-
-        var elapsed = 0
-        while (viewModel.state.value.fileLoading && elapsed < 10000) {
-            assertTrue("fileAvailable must not temporarily flip to false while fileLoading is in progress", viewModel.state.value.fileAvailable)
-            Thread.sleep(20)
-            elapsed += 20
+            val loaded = withTimeout(10_000) {
+                viewModel.state.first { state ->
+                    assertTrue("fileAvailable must stay true throughout loading", state.fileAvailable)
+                    !state.fileLoading
+                }
+            }
+            assertFalse(loaded.loading)
+        } finally {
+            Dispatchers.setMain(testDispatcher)
         }
-        assertFalse(viewModel.state.value.fileLoading)
-        assertTrue(viewModel.state.value.fileAvailable)
     }
 
     @Test

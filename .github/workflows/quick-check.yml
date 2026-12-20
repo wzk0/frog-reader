@@ -1,7 +1,6 @@
 name: Quick Check
 
-# Everyday push to main: a syntax-level check. No APK, no lint, no signing
-# material — anything that needs those belongs in another workflow.
+# Compile and run the same unit tests as a tag build before publishing.
 on:
   push:
     branches: [main]
@@ -17,12 +16,14 @@ env:
   JAVA_VERSION: '21'
   ANDROID_PLATFORM: 'platforms;android-37.0'
   ANDROID_BUILD_TOOLS: 'build-tools;37.0.0'
+  ANDROID_NDK: 'ndk;30.0.16248370'
+  ANDROID_CMAKE: 'cmake;3.22.1'
 
 jobs:
   compile:
     name: Compile Debug Kotlin
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
 
     steps:
       - name: Checkout
@@ -42,10 +43,30 @@ jobs:
           (set +o pipefail; yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null)
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
             "${{ env.ANDROID_PLATFORM }}" \
-            "${{ env.ANDROID_BUILD_TOOLS }}"
+            "${{ env.ANDROID_BUILD_TOOLS }}" \
+            "${{ env.ANDROID_NDK }}" \
+            "${{ env.ANDROID_CMAKE }}"
+
+      - name: Set up Rust and cargo-ndk
+        run: |
+          # rust-toolchain.toml pins the toolchain and the Android targets.
+          rustup show
+          cargo install cargo-ndk --version 4.1.2 --locked
 
       - name: Grant execute permission
         run: chmod +x gradlew
 
-      - name: Compile Debug Kotlin
-        run: ./gradlew :app:compileDebugKotlin --stacktrace
+      - name: Run unit tests
+        id: tests
+        run: ./gradlew test --stacktrace
+
+      - name: Save failing unit test reports
+        if: failure() && steps.tests.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-reports-${{ github.run_attempt }}
+          path: |
+            app/build/reports/tests/
+            pdf-viewer/build/reports/tests/
+          if-no-files-found: ignore
+          retention-days: 7
