@@ -21,6 +21,10 @@ import com.example.frogreader.data.model.BookFormat
 import com.example.frogreader.data.model.ReadingProgress
 import com.example.frogreader.data.model.ReadingStatus
 import com.example.frogreader.data.model.Shelf
+import com.example.frogreader.ui.library.LibraryEntry
+import com.example.frogreader.ui.library.LibrarySelection
+import com.example.frogreader.ui.library.LibraryTileBounds
+import com.example.frogreader.ui.library.ShelfPanel
 import com.example.frogreader.ui.library.LibraryScreen
 import com.example.frogreader.ui.library.libraryBackdrop
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -32,6 +36,7 @@ import com.example.frogreader.ui.theme.dynamicFrogColors
 import com.example.frogreader.ui.theme.isDark
 import kotlinx.coroutines.flow.MutableStateFlow
 
+@Preview(name = "底栏 · 小屏", widthDp = 320, heightDp = 680)
 @Preview(name = "Library · 360dp", widthDp = 360, heightDp = 800, showSystemUi = true)
 @Composable
 private fun LibraryChromePreview() = LibraryChrome(AppTheme.WHITE, expanded = false)
@@ -244,5 +249,41 @@ private class PreviewLibraryRepository(
 private fun ShelfDeletionPreview() {
     FrogReaderTheme(AppTheme.WHITE) {
         com.example.frogreader.ui.library.DeleteShelfSheet({}, {}, {})
+    }
+}
+
+@Preview(name = "书架 · 网格", widthDp = 360, heightDp = 720)
+@Composable
+private fun ShelfGridPreview() = ShelfPreview(LibraryViewMode.GRID)
+
+@Preview(name = "书架 · 列表", widthDp = 360, heightDp = 720)
+@Preview(name = "书架 · 列表大字", widthDp = 320, heightDp = 640, fontScale = 1.5f)
+@Composable
+private fun ShelfListPreview() = ShelfPreview(LibraryViewMode.LIST)
+
+@Preview(name = "书架 · 两本书", widthDp = 360, heightDp = 800)
+@Composable
+private fun ShortShelfPreview() = ShelfPreview(LibraryViewMode.LIST, count = 2)
+
+@Composable
+private fun ShelfPreview(initialMode: LibraryViewMode, count: Int = 10) {
+    FrogReaderTheme(AppTheme.WHITE) {
+        var mode by remember { mutableStateOf(initialMode) }
+        val entry = remember {
+            val books = PreviewLibraryRepository(
+                "从地球到月球：九十七小时二十分钟的直达航程（插图珍藏版）",
+                "儒勒·凡尔纳", ReadingProgress(fraction = 0.42f), ReadingStatus.READING,
+            ).books.value.take(count)
+            LibraryEntry.ShelfEntry(Shelf("preview", "经典小说", books.map { it.id }, 0L), books)
+        }
+        ShelfPanel(
+            entry = entry, expanded = true, startExpanded = true,
+            viewMode = mode, onViewMode = { mode = it },
+            coverOf = { null }, tileBounds = remember { LibraryTileBounds() },
+            selection = remember { LibrarySelection() }, renameOnOpen = false,
+            onRename = {}, onRenameHandled = {}, onOpenBook = {}, onLongPressBook = { _, _ -> },
+            onShelfMenu = {}, onAddBooks = {}, onRemoveSelected = {}, onDeleteSelected = {},
+            onDismiss = {}, onClosed = {},
+        )
     }
 }

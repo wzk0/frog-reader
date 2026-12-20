@@ -33,6 +33,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -80,6 +81,8 @@ internal fun FrogSegmentedControl(
     minItemHeight: Dp = 40.dp,
     vertical: Boolean = false,
     dragSelectionEnabled: Boolean = true,
+    itemRole: Role = Role.RadioButton,
+    pagerProgress: (() -> Float)? = null,
     indicatorAnimationSpec: AnimationSpec<Rect> = spring(dampingRatio = 0.86f, stiffness = 550f),
     content: @Composable (index: Int, selected: Boolean, color: Color) -> Unit,
 ) {
@@ -108,8 +111,9 @@ internal fun FrogSegmentedControl(
     val target = slots.firstOrNull { it.index == effectiveIndex }?.indicatorBounds(size.toSize())
     val dragging by remember { derivedStateOf { dragPill != null } }
     val maskPath = remember { Path() }
-    LaunchedEffect(target, dragging) {
-        if (target == null || dragging) return@LaunchedEffect
+    val followPager = pagerProgress != null && pending == null
+    LaunchedEffect(target, dragging, followPager) {
+        if (target == null || dragging || followPager) return@LaunchedEffect
         if (!initialized) {
             motion.snapTo(target)
             initialized = true
@@ -127,7 +131,18 @@ internal fun FrogSegmentedControl(
         pending = null
     }
     fun renderedPill(drawSize: Size): Rect {
-        val current = dragPill ?: if (initialized && target != null) motion.value else target ?: Rect.Zero
+        dragPill?.let { return it }
+        // Both the fill and the clipped foreground sample the pager in the draw phase.
+        // A second animation here would lag the finger, especially when reversing a swipe.
+        if (followPager && slots.isNotEmpty()) {
+            val position = pagerProgress().coerceIn(0f, slots.lastIndex.toFloat())
+            val index = position.toInt()
+            val next = (index + 1).coerceAtMost(slots.lastIndex)
+            val from = slots.first { it.index == index }.indicatorBounds(drawSize)
+            val to = slots.first { it.index == next }.indicatorBounds(drawSize)
+            return lerp(from, to, position - index)
+        }
+        val current = if (initialized && target != null) motion.value else target ?: Rect.Zero
         if (current.width > 0f && current.height > 0f) return current
         // Drawing already has measured bounds on the first frame, before the
         // size callback can recompose animation state (also true in previews).
@@ -207,7 +222,7 @@ internal fun FrogSegmentedControl(
                         .selectable(
                             selected = index == selectedIndex,
                             enabled = enabled,
-                            role = Role.RadioButton,
+                            role = itemRole,
                             interactionSource = interactionSource,
                             indication = null,
                             onClick = { currentOnSelect(index) },

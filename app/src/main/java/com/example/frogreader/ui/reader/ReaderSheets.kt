@@ -39,6 +39,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import com.example.frogreader.ui.components.FrogTabs
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -72,12 +75,9 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryTabRow
-import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
@@ -91,7 +91,6 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -157,9 +156,9 @@ import kotlin.math.roundToInt
  * Contents / bookmarks / quotes tabs, shown inside the pull-up panel of the
  * bottom bar (same surface as the reader settings — no modal sheet).
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReaderPanelsContent(
+    colors: ReaderColors,
     colorScheme: ColorScheme,
     ready: ReaderState.Ready,
     book: Book?,
@@ -181,49 +180,34 @@ fun ReaderPanelsContent(
     /** Changes when the Contents button opens the panel again. */
     openRequest: Int = 0,
 ) {
-    var tab by rememberSaveable { mutableIntStateOf(0) }
-    LaunchedEffect(openRequest) { tab = 0 }
+    val labels = listOf(R.string.reader_contents, R.string.reader_bookmarks, R.string.reader_quotes)
+    val pager = rememberPagerState { labels.size }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(openRequest) { pager.scrollToPage(0) }
 
     // Match the reader surface even while the app-wide theme is transitioning.
     MaterialTheme(colorScheme = colorScheme) {
         Column(Modifier.fillMaxSize()) {
-            val tabs: @Composable () -> Unit = {
-                listOf(R.string.reader_contents, R.string.reader_bookmarks, R.string.reader_quotes)
-                    .forEachIndexed { index, label ->
-                        Tab(
-                            selected = tab == index,
-                            onClick = { tab = index },
-                            unselectedContentColor = colorScheme.onSurfaceVariant,
-                            text = { Text(stringResource(label), maxLines = 1) },
-                        )
-                    }
-            }
-            val fontScale = LocalDensity.current.fontScale
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                if (maxWidth < 280.dp || fontScale > 1.25f) {
-                    PrimaryScrollableTabRow(
-                        selectedTabIndex = tab,
-                        containerColor = colorScheme.surfaceContainerLow,
-                        contentColor = colorScheme.primary,
-                        edgePadding = 0.dp,
-                        divider = {},
-                        modifier = modifier.clip(RoundedCornerShape(16.dp)),
-                        tabs = tabs,
-                    )
-                } else {
-                    PrimaryTabRow(
-                        selectedTabIndex = tab,
-                        containerColor = colorScheme.surfaceContainerLow,
-                        contentColor = colorScheme.primary,
-                        divider = {},
-                        modifier = modifier.clip(RoundedCornerShape(16.dp)),
-                        tabs = tabs,
-                    )
-                }
-            }
+            ReaderPanelTabs(
+                labels = labels,
+                selectedTab = pager.settledPage,
+                pagerProgress = { pager.currentPage + pager.currentPageOffsetFraction },
+                colors = colors,
+                modifier = modifier,
+                onSelect = { page ->
+                    scope.launch { pager.animateScrollToPage(page, animationSpec = FrogTabs.switchAnimation) }
+                },
+            )
 
-            Box(Modifier.weight(1f)) {
-                when (tab) {
+            HorizontalPager(
+                state = pager,
+                pageSpacing = 16.dp,
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                verticalAlignment = Alignment.Top,
+                // Keep the outline's expanded branches and list position when visiting quotes.
+                beyondViewportPageCount = labels.lastIndex,
+            ) { page ->
+                when (page) {
                     0 -> ContentsTab(ready, currentChapter, chapterStartPages, onChapterClick, currentNavigationIndex, openRequest)
                     1 -> BookmarksTab(
                         ready, book, bookmarked, onToggleBookmark,

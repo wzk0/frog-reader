@@ -98,10 +98,15 @@ private fun ReaderSettingsMaximumMarginPreview() = ReaderSettingsDrawerPreview(
 @Composable
 private fun ReaderContentsCompactPreview() = ReaderSettingsDrawerPreview(AppTheme.WHITE, contents = true)
 
+@Preview(name = "目录、书签、摘录 · 滑动页间距", widthDp = 360, heightDp = 800)
+@Composable
+private fun ReaderContentsSwipePreview() = ReaderSettingsDrawerPreview(AppTheme.WHITE, full = true, contents = true)
+
 @Preview(name = "Reader chapters · full · Beige", widthDp = 393, heightDp = 760)
 @Composable
 private fun ReaderContentsFullPreview() = ReaderSettingsDrawerPreview(AppTheme.SEPIA, full = true, contents = true)
 
+@Preview(name = "目录标签 · 窄屏特大字", widthDp = 280, heightDp = 760, fontScale = 2f)
 @Preview(name = "Reader chapters · narrow · large text", widthDp = 320, heightDp = 760, fontScale = 1.5f)
 @Composable
 private fun ReaderContentsLargeTextPreview() = ReaderSettingsDrawerPreview(AppTheme.WHITE, full = true, contents = true)
@@ -165,6 +170,7 @@ private fun ReaderSettingsDrawerPreview(
                     if (open && contents) {
                         Box(panelModifier) {
                             ReaderPanelsContent(
+                                colors = colors,
                                 colorScheme = MaterialTheme.colorScheme,
                                 ready = ready,
                                 book = ready.book,

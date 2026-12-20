@@ -5199,6 +5199,7 @@ private fun ReaderBottomBar(
 
                                             BarPanel.CONTENTS -> ReaderPanelsContent(
                                                 colorScheme = panelScheme,
+                                                colors = colors,
                                                 ready = ready,
                                                 book = book,
                                                 currentChapter = currentChapter,

@@ -84,7 +84,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.selection.selectable
+import com.example.frogreader.ui.components.FrogTabs
+import com.example.frogreader.ui.components.frogTab
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -138,7 +139,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.traversalIndex
@@ -774,7 +774,7 @@ class MainActivity : ComponentActivity() {
         val coroutineScope = rememberCoroutineScope()
         val tabSwitch = remember(pagerState, coroutineScope) {
             TabSwitchController(coroutineScope) { page ->
-                pagerState.animateScrollToPage(page, animationSpec = TabSwitchAnimation)
+                pagerState.animateScrollToPage(page, animationSpec = FrogTabs.switchAnimation)
             }
         }
 
@@ -1650,7 +1650,7 @@ private const val ShowBottomBar = true
 private val ImportButtonGap = 12.dp
 private val LibraryDockMaxWidth = 400.dp
 private val DockSidePadding = 20.dp
-private val DockControlHeight = 56.dp
+private val DockControlHeight = FrogTabs.height
 private val DockVerticalPadding = 12.dp
 private val DockBarHeight = DockControlHeight + DockVerticalPadding * 2
 
@@ -1783,21 +1783,21 @@ private fun FrogNavigationBar(
         ) {
             Row(
                 modifier = Modifier.weight(1f)
-                    .clip(RoundedCornerShape(24.dp))
+                    .clip(RoundedCornerShape(FrogTabs.containerRadius))
                     .background(dock.container)
                     .selectableGroup()
-                    .padding(4.dp)
+                    .padding(FrogTabs.padding)
                     .drawBehind {
-                        val width = (size.width - 4.dp.toPx()) / 2f
+                        val width = (size.width - FrogTabs.gap.toPx()) / 2f
                         val progress = if (layoutDirection == LayoutDirection.Rtl) 1f - tabProgress() else tabProgress()
                         drawRoundRect(
                             color = dock.selection,
                             topLeft = Offset((size.width - width) * progress, 0f),
                             size = Size(width, size.height),
-                            cornerRadius = CornerRadius(20.dp.toPx()),
+                            cornerRadius = CornerRadius(FrogTabs.indicatorRadius.toPx()),
                         )
                     },
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(FrogTabs.gap),
             ) {
                 DockTab(
                     icon = Icons.Rounded.AutoStories,
@@ -1838,9 +1838,9 @@ private fun DockTab(
     val painter = rememberVectorPainter(icon)
     val labelProgress = { (selectionProgress() * 2f - 1f).coerceIn(0f, 1f) }
     Row(
-        modifier = modifier.height(DockControlHeight - 8.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .selectable(selected = selected, enabled = enabled, role = Role.Tab, onClick = onClick)
+        modifier = modifier.height(FrogTabs.itemHeight)
+            .clip(RoundedCornerShape(FrogTabs.indicatorRadius))
+            .frogTab(selected, enabled, onClick)
             .semantics { contentDescription = label }
             .padding(horizontal = 6.dp),
         horizontalArrangement = Arrangement.Center,
@@ -2109,13 +2109,6 @@ private fun FabMenuScrim(
 
 /** How dark the library goes behind an open FAB menu. */
 private const val FabScrimAlpha = 0.32f
-
-// Shared by tab taps and Back. Direct drags retain the pager's native fling.
-private val TabSwitchAnimation = spring<Float>(
-    dampingRatio = Spring.DampingRatioNoBouncy,
-    stiffness = Spring.StiffnessMediumLow,
-    visibilityThreshold = 0.25f,
-)
 
 private val NavFade = spring<Float>(
     dampingRatio = Spring.DampingRatioNoBouncy,

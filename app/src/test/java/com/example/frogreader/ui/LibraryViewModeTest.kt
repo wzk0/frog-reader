@@ -73,6 +73,21 @@ class LibraryViewModeTest {
     }
 
     @Test
+    fun `shelf and library keep independent view modes`() = runTest {
+        val repo = mock(BookRepository::class.java)
+        org.mockito.BDDMockito.given(repo.books).willReturn(kotlinx.coroutines.flow.MutableStateFlow(emptyList()))
+        org.mockito.BDDMockito.given(repo.shelves).willReturn(kotlinx.coroutines.flow.MutableStateFlow(emptyList()))
+        val viewModel = LibraryViewModel(repo)
+
+        assertEquals(LibraryViewMode.GRID, viewModel.shelfViewMode.value)
+        viewModel.setShelfViewMode(LibraryViewMode.LIST)
+        assertEquals(LibraryViewMode.GRID, viewModel.viewMode.value)
+        viewModel.toggleViewMode()
+        viewModel.toggleViewMode()
+        assertEquals(LibraryViewMode.LIST, viewModel.shelfViewMode.value)
+    }
+
+    @Test
     fun testHeroBookSelectionLogic() {
         val b1 = M3TestFixtures.createTestBook(
             id = "1",
@@ -111,9 +126,15 @@ class LibraryViewModeTest {
         val settingsRepo = mock(com.example.frogreader.data.SettingsRepository::class.java)
         val modeFlow = kotlinx.coroutines.flow.MutableStateFlow(LibraryViewMode.LIST)
         org.mockito.BDDMockito.given(settingsRepo.libraryViewMode).willReturn(modeFlow)
+        val shelfMode = kotlinx.coroutines.flow.MutableStateFlow(LibraryViewMode.GRID)
+        org.mockito.BDDMockito.given(settingsRepo.shelfViewMode).willReturn(shelfMode)
 
         val viewModel = LibraryViewModel(repo, settingsRepo)
         testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals(LibraryViewMode.GRID, viewModel.shelfViewMode.value)
+        shelfMode.value = LibraryViewMode.LIST
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals(LibraryViewMode.LIST, viewModel.shelfViewMode.value)
 
         assertEquals(LibraryViewMode.LIST, viewModel.viewMode.value)
     }
@@ -132,5 +153,8 @@ class LibraryViewModeTest {
         testDispatcher.scheduler.advanceUntilIdle()
 
         org.mockito.Mockito.verify(settingsRepo).setLibraryViewMode(LibraryViewMode.LIST)
+        viewModel.setShelfViewMode(LibraryViewMode.LIST)
+        testDispatcher.scheduler.advanceUntilIdle()
+        org.mockito.Mockito.verify(settingsRepo).setShelfViewMode(LibraryViewMode.LIST)
     }
 }

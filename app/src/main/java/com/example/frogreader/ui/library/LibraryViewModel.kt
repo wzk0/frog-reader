@@ -200,6 +200,19 @@ class LibraryViewModel(
         }
     }
 
+    private val _shelfViewMode = MutableStateFlow(LibraryViewMode.GRID)
+    val shelfViewMode = _shelfViewMode.asStateFlow()
+
+    fun setShelfViewMode(mode: LibraryViewMode) {
+        if (_shelfViewMode.value == mode) return
+        _shelfViewMode.value = mode
+        settingsRepository?.let { settings ->
+            viewModelScope.launch {
+                runCatching { settings.setShelfViewMode(mode) }
+            }
+        }
+    }
+
     fun toggleViewMode() {
         setViewMode(if (_viewMode.value == LibraryViewMode.GRID) LibraryViewMode.LIST else LibraryViewMode.GRID)
     }
@@ -249,6 +262,11 @@ class LibraryViewModel(
             }
         }
         if (settingsRepository != null) {
+            viewModelScope.launch {
+                runCatching {
+                    settingsRepository.shelfViewMode.collect { _shelfViewMode.value = it }
+                }
+            }
             viewModelScope.launch {
                 runCatching {
                     settingsRepository.libraryViewMode.collect { mode ->

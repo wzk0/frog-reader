@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -50,7 +49,7 @@ import com.example.frogreader.data.model.DocumentLocation
 import com.example.frogreader.data.model.PdfOutlineEntry
 import com.example.frogreader.data.model.Quote
 import com.example.frogreader.data.model.QuoteColor
-import com.example.frogreader.ui.components.FrogSegmentedControl
+import com.example.frogreader.ui.reader.ReaderPanelTabs
 import com.example.frogreader.ui.profile.sortedQuotes
 import com.example.frogreader.ui.reader.QuoteColorChoices
 import com.example.frogreader.ui.reader.ReaderColors
@@ -75,39 +74,6 @@ internal fun currentPdfOutlineIndex(entries: List<PdfOutlineEntry>, currentPage:
         }
     }
     return currentIndex
-}
-
-/** Tabs shared by the drawer panels; scrolls instead of truncating at large font scales. */
-@Composable
-@OptIn(ExperimentalMaterial3Api::class)
-private fun PdfPanelTabs(labels: List<Int>, selectedTab: Int, colors: ReaderColors, onSelect: (Int) -> Unit) {
-    val largeText = LocalDensity.current.fontScale > 1.25f
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-        if (largeText && (labels.size > 2 || maxWidth < 360.dp)) {
-            PrimaryScrollableTabRow(selectedTabIndex = selectedTab, containerColor = colors.control,
-                scrollState = rememberScrollState(initial = if (selectedTab > 0) Int.MAX_VALUE else 0),
-                contentColor = colors.onChrome, edgePadding = 4.dp, divider = {}, indicator = {},
-                modifier = Modifier.clip(RoundedCornerShape(24.dp))) {
-                labels.forEachIndexed { index, label ->
-                    Tab(selected = selectedTab == index, onClick = { onSelect(index) },
-                        selectedContentColor = colors.onSelectedControl, unselectedContentColor = colors.onChromeVariant,
-                        text = { Text(stringResource(label), style = MaterialTheme.typography.labelLarge, maxLines = 1) },
-                        modifier = Modifier.padding(vertical = 4.dp).clip(RoundedCornerShape(20.dp))
-                            .background(if (selectedTab == index) colors.selectedControl else androidx.compose.ui.graphics.Color.Transparent))
-                }
-            }
-        } else {
-            FrogSegmentedControl(
-                count = labels.size, selectedIndex = selectedTab, onSelect = onSelect,
-                containerColor = colors.control, indicatorColor = colors.selectedControl,
-                contentColor = colors.onChromeVariant, selectedContentColor = colors.onSelectedControl,
-                modifier = Modifier.fillMaxWidth(), minItemHeight = 44.dp,
-            ) { index, _, color ->
-                Text(stringResource(labels[index]), color = color, style = MaterialTheme.typography.labelLarge,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 4.dp))
-            }
-        }
-    }
 }
 
 /** Compatibility helper for previews and tests. */
@@ -179,7 +145,7 @@ internal fun PdfContentsPanel(
         if (selectedTab == 0) onLoadOutline()
     }
     Column(modifier.fillMaxWidth()) {
-        PdfPanelTabs(listOf(R.string.pdf_panel_chapters, R.string.pdf_panel_pages), selectedTab, colors) { selectedTab = it }
+        ReaderPanelTabs(listOf(R.string.pdf_panel_chapters, R.string.pdf_panel_pages), selectedTab, colors) { selectedTab = it }
         when (selectedTab) {
             0 -> PdfContents(outlineState, pageCount, currentPage, colors, onPageNavigate, onRetryOutline)
             else -> PdfPagePreviewsPlaceholder(colors)
@@ -225,7 +191,7 @@ internal fun PdfSavedPanel(
         sortedQuotes(book.quotes.filter { !it.note.isNullOrBlank() == (selectedTab == 1) }, false)
     }
     Column(modifier.fillMaxWidth().imePadding()) {
-        PdfPanelTabs(listOf(R.string.pdf_saved_highlights, R.string.pdf_saved_notes, R.string.pdf_panel_bookmarks), selectedTab, colors) { selectedTab = it }
+        ReaderPanelTabs(listOf(R.string.pdf_saved_highlights, R.string.pdf_saved_notes, R.string.pdf_panel_bookmarks), selectedTab, colors) { selectedTab = it }
         when (selectedTab) {
             0, 1 -> LazyColumn(
                 state = if (selectedTab == 1) notesList else highlightsList,

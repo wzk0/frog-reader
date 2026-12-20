@@ -900,13 +900,12 @@ fun LibraryScreen(
                                 BookListRow(
                                     book = entry.book,
                                     coverFile = viewModel.coverFileFor(entry.book),
-                                    pop = pop,
                                     selecting = gridSelecting,
                                     selected = ticked,
                                     onClick = click,
                                     onLongClick = longPress,
                                     shape = rowShape,
-                                    modifier = itemModifier,
+                                    modifier = itemModifier.then(bookArrivalModifier(entry.book, pop)),
                                 )
                             }
 
@@ -951,7 +950,13 @@ fun LibraryScreen(
             )
 
             mountedShelf?.let { shelfEntry ->
+                val shelfViewMode by viewModel.shelfViewMode.collectAsStateWithLifecycle()
                 ShelfPanel(
+                    viewMode = shelfViewMode,
+                    onViewMode = { mode ->
+                        haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                        viewModel.setShelfViewMode(mode)
+                    },
                     entry = shelfEntry,
                     expanded = openShelfId == shelfEntry.shelf.id,
                     startExpanded = restoredOpenShelfId == shelfEntry.shelf.id,
@@ -1650,35 +1655,44 @@ private fun SectionRow(
                     onClick = onClearSelection,
                 )
             } else {
-                FrogSegmentedControl(
-                    count = LibraryViewModes.size,
-                    selectedIndex = LibraryViewModes.indexOf(viewMode),
-                    onSelect = { onViewMode(LibraryViewModes[it]) },
-                    containerColor = scheme.surfaceContainerHigh,
-                    indicatorColor = scheme.surface,
-                    contentColor = scheme.onSurfaceVariant,
-                    selectedContentColor = scheme.primary,
-                    modifier = Modifier.width(68.dp).height(SectionRowHeight),
-                    indicatorAnimationSpec = tween(140),
-                    gap = 2.dp,
-                    padding = 3.dp,
-                    containerRadius = 16.dp,
-                    indicatorRadius = 13.dp,
-                    minItemHeight = 26.dp,
-                ) { index, active, foreground ->
-                    Icon(
-                        imageVector = if (index == 0) {
-                            if (active) Icons.Rounded.GridView else Icons.Outlined.GridView
-                        } else {
-                            if (active) Icons.Rounded.ViewAgenda else Icons.Outlined.ViewAgenda
-                        },
-                        contentDescription = stringResource(if (index == 0) R.string.view_mode_grid else R.string.view_mode_list),
-                        tint = foreground,
-                        modifier = Modifier.size(17.dp),
-                    )
-                }
+                LibraryViewModeControl(viewMode, onViewMode)
             }
         }
+    }
+}
+
+@Composable
+internal fun LibraryViewModeControl(
+    viewMode: LibraryViewMode,
+    onViewMode: (LibraryViewMode) -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    FrogSegmentedControl(
+        count = LibraryViewModes.size,
+        selectedIndex = LibraryViewModes.indexOf(viewMode),
+        onSelect = { onViewMode(LibraryViewModes[it]) },
+        containerColor = scheme.surfaceContainerHigh,
+        indicatorColor = scheme.surface,
+        contentColor = scheme.onSurfaceVariant,
+        selectedContentColor = scheme.primary,
+        modifier = Modifier.width(68.dp).height(SectionRowHeight),
+        indicatorAnimationSpec = tween(140),
+        gap = 2.dp,
+        padding = 3.dp,
+        containerRadius = 16.dp,
+        indicatorRadius = 13.dp,
+        minItemHeight = 26.dp,
+    ) { index, active, foreground ->
+        Icon(
+            imageVector = if (index == 0) {
+                if (active) Icons.Rounded.GridView else Icons.Outlined.GridView
+            } else {
+                if (active) Icons.Rounded.ViewAgenda else Icons.Outlined.ViewAgenda
+            },
+            contentDescription = stringResource(if (index == 0) R.string.view_mode_grid else R.string.view_mode_list),
+            tint = foreground,
+            modifier = Modifier.size(17.dp),
+        )
     }
 }
 
@@ -2137,10 +2151,22 @@ private fun Modifier.selectionOverlay(
 // -------------------------------------------------------------- list rows
 
 @Composable
-private fun BookListRow(
+private fun bookArrivalModifier(book: Book, pop: ShelfPopState): Modifier {
+    val arrival = rememberEntryArrival(book.id, pop)
+    val arrivalAnimating by remember(arrival) { derivedStateOf { arrival.value < 1f } }
+    if (!arrivalAnimating) return Modifier
+    return Modifier.graphicsLayer {
+        val progress = arrival.value
+        scaleX = ShelfPopFrom + (1f - ShelfPopFrom) * progress
+        scaleY = scaleX
+        alpha = progress
+    }
+}
+
+@Composable
+internal fun BookListRow(
     book: Book,
     coverFile: java.io.File?,
-    pop: ShelfPopState,
     selecting: Boolean,
     selected: Boolean,
     onClick: () -> Unit,
@@ -2148,8 +2174,6 @@ private fun BookListRow(
     shape: RoundedCornerShape,
     modifier: Modifier = Modifier,
 ) {
-    val arrival = rememberEntryArrival(book.id, pop)
-    val arrivalAnimating by remember(arrival) { derivedStateOf { arrival.value < 1f } }
     val frog = LocalFrogColors.current
     val scheme = MaterialTheme.colorScheme
     val fraction = book.libraryProgressFraction
@@ -2158,18 +2182,6 @@ private fun BookListRow(
 
     Box(
         modifier = modifier
-            .let { base ->
-                if (arrivalAnimating) {
-                    base.graphicsLayer {
-                        val progress = arrival.value
-                        scaleX = ShelfPopFrom + (1f - ShelfPopFrom) * progress
-                        scaleY = ShelfPopFrom + (1f - ShelfPopFrom) * progress
-                        alpha = progress
-                    }
-                } else {
-                    base
-                }
-            }
             .fillMaxWidth()
             .connectedCard(scheme, shape)
             .drawBehind {

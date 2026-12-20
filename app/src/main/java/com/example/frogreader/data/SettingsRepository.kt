@@ -272,6 +272,7 @@ data class AppSettings(
     /** Daily reading goal in minutes (for the stats screen). */
     val dailyGoalMinutes: Int = 30,
     val viewMode: LibraryViewMode = LibraryViewMode.GRID,
+    val shelfViewMode: LibraryViewMode = LibraryViewMode.GRID,
     val librarySort: LibrarySortMode = LibrarySortMode.RECENT,
     val profileName: String = "",
     /** One bounded 512px JPEG, included in existing settings backups. */
@@ -533,6 +534,7 @@ class SettingsRepository(
         val profileSearchCategoryOrder = stringPreferencesKey("profile_search_category_order")
         val profileSearchHiddenCategories = stringPreferencesKey("profile_search_hidden_categories")
         val libraryViewMode = stringPreferencesKey("library_view_mode")
+        val shelfViewMode = stringPreferencesKey("shelf_view_mode")
         val librarySort = stringPreferencesKey("library_sort_mode")
         val deviceId = stringPreferencesKey("device_id")
         val backupFolder = stringPreferencesKey("backup_folder_uri")
@@ -605,6 +607,11 @@ class SettingsRepository(
                 .also { rememberBootLibraryViewMode(context, it) }
         }
 
+    val shelfViewMode: Flow<LibraryViewMode> =
+        recoveredPreferences.map { prefs ->
+            enumOrDefault(prefs[Keys.shelfViewMode], LibraryViewMode.GRID)
+        }
+
     /** How the library is ordered; absent for anyone who never chose. */
     val librarySortMode: Flow<LibrarySortMode> =
         context.settingsDataStore.data.map { prefs ->
@@ -613,6 +620,10 @@ class SettingsRepository(
 
     suspend fun setLibrarySortMode(mode: LibrarySortMode) {
         updateApp { it.copy(librarySort = mode) }
+    }
+
+    suspend fun setShelfViewMode(mode: LibraryViewMode) {
+        updateApp { it.copy(shelfViewMode = mode) }
     }
 
     suspend fun setLibraryViewMode(mode: LibraryViewMode) {
@@ -723,6 +734,7 @@ class SettingsRepository(
         prefs[Keys.dailyGoal] = updated.dailyGoalMinutes
         prefs[Keys.librarySort] = updated.librarySort.name
         prefs[Keys.libraryViewMode] = updated.viewMode.name
+        prefs[Keys.shelfViewMode] = updated.shelfViewMode.name
         prefs[Keys.profileName] = updated.profileName
         prefs[Keys.readingLogSort] = updated.readingLogSort
         val normalizedOrder = ProfileSearchCategory.normalizeOrder(updated.profileSearchCategoryOrder)
@@ -819,6 +831,7 @@ class SettingsRepository(
             autoInvertImages = this[Keys.autoInvertImages] ?: defaults.autoInvertImages,
             dailyGoalMinutes = this[Keys.dailyGoal] ?: defaults.dailyGoalMinutes,
             viewMode = enumOrDefault(this[Keys.libraryViewMode], defaults.viewMode),
+            shelfViewMode = enumOrDefault(this[Keys.shelfViewMode], defaults.shelfViewMode),
             librarySort = enumOrDefault(this[Keys.librarySort], defaults.librarySort),
             profileName = this[Keys.profileName] ?: defaults.profileName,
             profileAvatarBase64 = this[Keys.profileAvatar],

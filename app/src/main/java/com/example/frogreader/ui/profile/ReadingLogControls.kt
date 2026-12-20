@@ -5,7 +5,9 @@ import com.example.frogreader.ui.components.FlatSortOption
 import com.example.frogreader.ui.components.FlatDropdownMenu
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.PagerState
-import androidx.compose.foundation.selection.selectable
+import com.example.frogreader.ui.theme.LocalFrogColors
+import com.example.frogreader.ui.components.FrogTabs
+import com.example.frogreader.ui.components.frogTab
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -28,7 +30,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -86,26 +87,26 @@ internal fun ProfilePagerTabs(
     modifier: Modifier,
     onSelect: (Int) -> Unit,
 ) {
-    val colors = MaterialTheme.colorScheme
+    val dock = LocalFrogColors.current.dock
     val density = LocalDensity.current
     val largeText = density.fontScale > 1.25f
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val tabGap = 4.dp
-    val tabShape = RoundedCornerShape(20.dp)
-    val tabHeight = with(density) { maxOf(48.dp, 16.sp.toDp() + 13.sp.toDp() + 10.dp) }
+    val tabGap = FrogTabs.gap
+    val tabShape = RoundedCornerShape(FrogTabs.indicatorRadius)
+    val tabHeight = with(density) { maxOf(FrogTabs.itemHeight, 16.sp.toDp() + 13.sp.toDp() + 10.dp) }
     val tabHeightPx = with(density) { tabHeight.roundToPx() }
     val gapPx = with(density) { tabGap.roundToPx() }
-    val radius = with(density) { CornerRadius(20.dp.toPx()) }
+    val radius = with(density) { CornerRadius(FrogTabs.indicatorRadius.toPx()) }
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        color = colors.surfaceContainerHigh,
+        shape = RoundedCornerShape(FrogTabs.containerRadius),
+        color = dock.container,
         tonalElevation = 0.dp,
     ) {
         BoxWithConstraints(
             Modifier
                 .fillMaxWidth()
-                .padding(4.dp)
+                .padding(FrogTabs.padding)
                 .selectableGroup(),
         ) {
             val columns = if (maxWidth < 340.dp && largeText) 2 else labels.size
@@ -133,18 +134,17 @@ internal fun ProfilePagerTabs(
                 onDrawWithContent {
                     path.rewind()
                     path.addRoundRect(indicator())
-                    drawPath(path, colors.primary)
+                    drawPath(path, dock.selection)
                     clipPath(path, ClipOp.Difference) { this@onDrawWithContent.drawContent() }
                 }
             }) { index ->
                 val label = labels[index]
                 val count = counts[index]
-                ReadingLogFilterLabel(label, count, colors.onSurface, colors.onSurfaceVariant,
+                ReadingLogFilterLabel(label, count, dock.content,
                     modifier = Modifier.fillMaxWidth().height(tabHeight).clip(tabShape)
-                        .selectable(
+                        .frogTab(
                             selected = pagerState.settledPage == index,
                             enabled = enabled,
-                            role = Role.Tab,
                             onClick = { onSelect(index) },
                         )
                         .semantics { contentDescription = "$label, $count" },
@@ -163,7 +163,7 @@ internal fun ProfilePagerTabs(
                     }
                 },
             ) { index ->
-                ReadingLogFilterLabel(labels[index], counts[index], colors.onPrimary, colors.onPrimary,
+                ReadingLogFilterLabel(labels[index], counts[index], dock.onSelection,
                     modifier = Modifier.fillMaxWidth().height(tabHeight))
             }
         }
@@ -194,8 +194,7 @@ private fun ProfileTabGrid(
 private fun ReadingLogFilterLabel(
     label: String,
     count: Int,
-    countColor: Color,
-    labelColor: Color,
+    color: Color,
     modifier: Modifier,
 ) {
     Column(
@@ -210,7 +209,7 @@ private fun ReadingLogFilterLabel(
             lineHeight = 16.sp,
             fontWeight = FontWeight.Bold,
             style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
-            color = countColor,
+            color = color,
             maxLines = 1,
         )
         Text(
@@ -219,7 +218,7 @@ private fun ReadingLogFilterLabel(
             fontSize = 10.5.sp,
             lineHeight = 13.sp,
             fontWeight = FontWeight.Medium,
-            color = labelColor,
+            color = color,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )

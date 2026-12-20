@@ -4,7 +4,21 @@ import com.example.frogreader.ui.components.frogTextFieldOutline
 import com.example.frogreader.ui.components.rememberPredictiveBackMotion
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import com.example.frogreader.data.LibraryViewMode
+import com.example.frogreader.ui.components.ConnectedCardGap
+import com.example.frogreader.ui.components.connectedCardShape
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
@@ -68,6 +82,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
@@ -107,6 +122,9 @@ private const val PanelCollapsedScale = 0.78f
 private const val Columns = 3
 private const val Rows = 2
 
+private val PanelVerticalMargin = 24.dp
+private const val ListPanelMaxFraction = 0.85f
+private const val ShelfTransitionMillis = 210
 private val CellGap = 12.dp
 private val RowGap = 14.dp
 
@@ -121,8 +139,10 @@ private val RowGap = 14.dp
  */
 private val CellTextHeight = 0.dp
 
-/** The strip under the pager: page dots, or the selection's two buttons. */
-private val DotsRowHeight = 58.dp
+/** Keep the same footer height when selection actions replace the view switch. */
+private val FooterGap = 14.dp
+private val FooterControlHeight = 44.dp
+private val FooterHeight = FooterGap + FooterControlHeight
 
 /** How much of the header's width the search field starts from as it unfurls. */
 private const val SearchFurledFraction = 0.28f
@@ -143,6 +163,8 @@ private const val NameMinSp = 16f
 @Composable
 internal fun ShelfPanel(
     entry: LibraryEntry.ShelfEntry,
+    viewMode: LibraryViewMode,
+    onViewMode: (LibraryViewMode) -> Unit,
     expanded: Boolean,
     startExpanded: Boolean = false,
     coverOf: (Book) -> java.io.File?,
@@ -239,7 +261,7 @@ internal fun ShelfPanel(
     // the two — looked like a fault rather than a layout. So the big card holds
     // its shape and the keyboard simply covers the bottom of it; the name being
     // typed is in the header, which stays well clear either way.
-    val liftAboveKeyboard = entry.books.size <= Columns
+    val liftAboveKeyboard = viewMode == LibraryViewMode.LIST || entry.books.size <= Columns
 
     Box(
         modifier = Modifier
@@ -264,17 +286,20 @@ internal fun ShelfPanel(
         // `imePadding` and not a fixed number: the activity is edge-to-edge, so
         // the window does not resize and the real inset is the only thing that
         // knows how tall this particular keyboard is on this particular device.
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .then(if (liftAboveKeyboard) Modifier.imePadding() else Modifier),
         ) {
+            // The surface already reserves both margins. Only the list needs extra clearance.
+            val listClearance = (maxHeight * (1f - ListPanelMaxFraction) - PanelVerticalMargin * 2)
+                .coerceAtLeast(0.dp)
             Surface(
                 shape = RoundedCornerShape(34.dp),
                 color = scheme.surfaceContainerLowest,
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .padding(horizontal = 16.dp, vertical = 24.dp)
+                    .padding(horizontal = 16.dp, vertical = PanelVerticalMargin)
                     .then(backMotion)
                     // BEFORE the graphicsLayer, and it has to stay there: modifier
                     // nodes to the left of a layer sit outside it, so positionInRoot
@@ -333,6 +358,9 @@ internal fun ShelfPanel(
                     } else {
                         ShelfPages(
                             books = shown,
+                            listClearance = listClearance,
+                            viewMode = viewMode,
+                            onViewMode = onViewMode,
                             // The card is centred, so anything that shortens it
                             // walks its top edge down the screen. Its height is
                             // therefore the FOLDER's, not the query's: narrowing
@@ -651,7 +679,10 @@ private fun rememberNameSize(text: String, maxWidth: Dp): TextUnit {
 @Composable
 private fun ShelfPages(
     books: List<Book>,
+    viewMode: LibraryViewMode,
+    onViewMode: (LibraryViewMode) -> Unit,
     reserveFor: Int,
+    listClearance: Dp,
     coverOf: (Book) -> java.io.File?,
     selecting: Boolean,
     isSelected: (Book) -> Boolean,
@@ -666,7 +697,7 @@ private fun ShelfPages(
         // A row at its proper size: a 2:3 cover the full width of a column,
         // plus the strip the cell keeps for its title and author.
         val naturalRow = cellWidth * 3 / 2 + CellTextHeight
-        val roomForPages = maxHeight - DotsRowHeight
+        val roomForPages = maxHeight - FooterHeight
 
         val laidOutRows = ((roomForPages + RowGap) / (naturalRow + RowGap))
             .toInt()
@@ -686,89 +717,142 @@ private fun ShelfPages(
             laidOutRows
         }
 
-        // A book is always its natural size. The page asks for the rows it has;
-        // if the keyboard has left less room than that, `height` yields to the
-        // constraint and the card ends up exactly as tall as it can be, with
-        // the bottom row cut. The rows themselves use requiredHeight, so being
-        // cut is all that happens to them.
-        val pageHeight = naturalRow * contentRows + RowGap * (contentRows - 1)
+        // Grid pages keep their original geometry even when the list is taller.
+        val pageHeight = minOf(
+            naturalRow * contentRows + RowGap * (contentRows - 1),
+            roomForPages.coerceAtLeast(0.dp),
+        )
 
         val pagerState = rememberPagerState(pageCount = { pageCount })
         // Fewer pages than before — a filter narrowed the list, or the keyboard
         // closed and two rows fit again — must not leave the pager parked past
         // the end, showing nothing.
         LaunchedEffect(pageCount) {
-            if (pagerState.currentPage >= pageCount) pagerState.scrollToPage(pageCount - 1)
+            if (pagerState.currentPage >= pageCount) pagerState.requestScrollToPage(pageCount - 1)
         }
 
-        Column {
-            if (books.isEmpty()) {
-                // Inside the reserved area, so "nothing matched" is exactly as
-                // tall as the books it stands in for — and it goes through the
-                // same Column, so the strip below it is reserved too.
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(pageHeight),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    ShelfNoMatches()
+        val listState = rememberLazyListState()
+        var renderMode by remember { mutableStateOf(viewMode) }
+        LaunchedEffect(viewMode) {
+            if (viewMode != renderMode) {
+                // Keep the first visible book in view across the two navigation models.
+                if (viewMode == LibraryViewMode.LIST) {
+                    listState.requestScrollToItem(pagerState.currentPage * perPage)
+                } else {
+                    pagerState.requestScrollToPage((listState.firstVisibleItemIndex / perPage).coerceAtMost(pageCount - 1))
                 }
-            } else {
-                HorizontalPager(
-                    state = pagerState,
-                    pageSpacing = CellGap,
-                    // Pager centres its pages vertically by default, which left a
-                    // last page holding one book floating in the middle of a
-                    // two-row card. Books start at the top row, always.
-                    verticalAlignment = Alignment.Top,
-                    // Clipped purely as insurance: nothing should ever be taller
-                    // than its page, and if something is, better a cut edge than a
-                    // cover drawn over the dots.
-                    modifier = Modifier
-                        .height(pageHeight)
-                        .clipToBounds(),
-                ) { page ->
-                    val slice = books.drop(page * perPage).take(perPage)
-                    Column(verticalArrangement = Arrangement.spacedBy(RowGap)) {
-                        slice.chunked(Columns).forEach { row ->
-                            Row(
-                                // requiredHeight, not height: a plain height yields
-                                // to whatever the parent offers, so a page shorter
-                                // than its rows SQUEEZED them — and the covers,
-                                // which are a fixed height of their own, spilled out
-                                // of the squeezed row onto the one below with the
-                                // titles pushed out of sight. That is the mess that
-                                // appeared for a frame at the end of the collapse,
-                                // whenever the height and the page contents came
-                                // from different frames. A row that cannot be
-                                // squeezed simply gets cut off by the card's edge,
-                                // which is the whole effect anyway.
-                                modifier = Modifier.requiredHeight(naturalRow),
-                                horizontalArrangement = Arrangement.spacedBy(CellGap),
-                            ) {
-                                row.forEach { book ->
-                                    key(book.id) {
-                                        ShelfPanelBook(
-                                            book = book,
-                                            coverFile = coverOf(book),
-                                            coverHeight = naturalRow - CellTextHeight,
-                                            selecting = selecting,
-                                            selected = isSelected(book),
-                                            onClick = { onClick(book) },
-                                            onLongClick = { anchor -> onLongClick(book, anchor) },
-                                            modifier = Modifier.weight(1f),
-                                        )
+                renderMode = viewMode
+            }
+        }
+
+        val density = LocalDensity.current
+        val listLimit = (roomForPages - listClearance).coerceAtLeast(0.dp)
+        // Measure actual rows, including enlarged text. Filtering should leave the search field still.
+        var fullListHeight by remember(reserveFor, maxWidth, density) { mutableStateOf<Dp?>(null) }
+        val filtered = books.size < reserveFor
+        val listHeight = minOf(fullListHeight ?: pageHeight, listLimit)
+
+        Column {
+            AnimatedContent(
+                targetState = renderMode,
+                modifier = Modifier.fillMaxWidth(),
+                transitionSpec = {
+                    // Bring the new covers in before the old ones disappear, including on reversal.
+                    val enter = fadeIn(tween(ShelfTransitionMillis, easing = LinearOutSlowInEasing))
+                    val exit = fadeOut(tween(ShelfTransitionMillis, easing = FastOutLinearInEasing))
+                    (enter togetherWith exit).using(SizeTransform { _, _ -> tween(ShelfTransitionMillis) })
+                },
+                label = "shelfViewMode",
+            ) { mode ->
+                // Fade the surface with its books so outgoing titles cannot show through row gaps.
+                val viewport = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLowest)
+                if (books.isEmpty()) {
+                    Box(
+                        modifier = viewport.height(if (mode == LibraryViewMode.LIST) listHeight else pageHeight),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        ShelfNoMatches()
+                    }
+                } else if (mode == LibraryViewMode.LIST) {
+                    LazyColumn(
+                        state = listState,
+                        modifier = viewport
+                            .heightIn(min = if (filtered) listHeight else 0.dp, max = listLimit)
+                            .onSizeChanged { size ->
+                                if (!filtered) fullListHeight = with(density) { size.height.toDp() }
+                            },
+                        verticalArrangement = Arrangement.spacedBy(ConnectedCardGap),
+                    ) {
+                        itemsIndexed(books, key = { _, book -> book.id }) { index, book ->
+                            var anchor by remember { mutableStateOf(Rect.Zero) }
+                            BookListRow(
+                                book = book,
+                                coverFile = coverOf(book),
+                                selecting = selecting,
+                                selected = isSelected(book),
+                                onClick = { onClick(book) },
+                                onLongClick = { onLongClick(book, anchor) },
+                                shape = connectedCardShape(index, books.size),
+                                modifier = Modifier.onGloballyPositioned {
+                                    anchor = Rect(it.positionInRoot(), it.size.toSize())
+                                },
+                            )
+                        }
+                    }
+                } else {
+                    HorizontalPager(
+                        state = pagerState,
+                        pageSpacing = CellGap,
+                        // Pager centres its pages vertically by default, which left a
+                        // last page holding one book floating in the middle of a
+                        // two-row card. Books start at the top row, always.
+                        verticalAlignment = Alignment.Top,
+                        // Clipped purely as insurance: nothing should ever be taller
+                        // than its page, and if something is, better a cut edge than a
+                        // cover drawn over the dots.
+                        modifier = viewport.height(pageHeight).clipToBounds(),
+                    ) { page ->
+                        val slice = books.drop(page * perPage).take(perPage)
+                        Column(verticalArrangement = Arrangement.spacedBy(RowGap)) {
+                            slice.chunked(Columns).forEach { row ->
+                                Row(
+                                    // requiredHeight, not height: a plain height yields
+                                    // to whatever the parent offers, so a page shorter
+                                    // than its rows SQUEEZED them — and the covers,
+                                    // which are a fixed height of their own, spilled out
+                                    // of the squeezed row onto the one below with the
+                                    // titles pushed out of sight. That is the mess that
+                                    // appeared for a frame at the end of the collapse,
+                                    // whenever the height and the page contents came
+                                    // from different frames. A row that cannot be
+                                    // squeezed simply gets cut off by the card's edge,
+                                    // which is the whole effect anyway.
+                                    modifier = Modifier.requiredHeight(naturalRow),
+                                    horizontalArrangement = Arrangement.spacedBy(CellGap),
+                                ) {
+                                    row.forEach { book ->
+                                        key(book.id) {
+                                            ShelfPanelBook(
+                                                book = book,
+                                                coverFile = coverOf(book),
+                                                coverHeight = naturalRow - CellTextHeight,
+                                                selecting = selecting,
+                                                selected = isSelected(book),
+                                                onClick = { onClick(book) },
+                                                onLongClick = { anchor -> onLongClick(book, anchor) },
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                        }
                                     }
+                                    repeat(Columns - row.size) { Spacer(Modifier.weight(1f)) }
                                 }
-                                repeat(Columns - row.size) { Spacer(Modifier.weight(1f)) }
                             }
                         }
                     }
                 }
             }
 
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(FooterGap))
 
             if (selectionActions) {
                 ShelfSelectionActions(
@@ -776,34 +860,34 @@ private fun ShelfPages(
                     onDelete = onDeleteSelected,
                 )
             } else {
-                // The strip keeps its height whether or not there are dots in
-                // it. Letting it collapse was the rest of the sinking card: a
-                // search that narrowed to one page dropped the dots out of the
-                // layout, and the centred card slid down by half of that.
-                val dotsState = animateFloatAsState(
-                    targetValue = if (pageCount > 1) 1f else 0f,
-                    label = "shelfPageDots",
-                )
-                val showDots by remember { derivedStateOf { dotsState.value > 0.001f } }
-                Box(
-                    modifier = Modifier
-                        .height(DotsHeight)
-                        .align(Alignment.CenterHorizontally),
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(FooterControlHeight),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    if (pageCount > 1 || showDots) {
-                        PageDots(
-                            count = pageCount,
-                            current = pagerState.currentPage,
-                            modifier = Modifier.graphicsLayer { alpha = dotsState.value.coerceIn(0f, 1f) },
-                        )
+                    BoxWithConstraints(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        if (renderMode == LibraryViewMode.GRID && pageCount > 1) {
+                            val current = pagerState.currentPage.coerceAtMost(pageCount - 1)
+                            if (18.dp + 12.dp * (pageCount - 1) <= maxWidth) {
+                                PageDots(count = pageCount, current = current)
+                            } else {
+                                Text(
+                                    text = stringResource(R.string.reader_page_of, current + 1, pageCount),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
                     }
+                    LibraryViewModeControl(viewMode, onViewMode)
                 }
             }
         }
     }
 }
 
-/** Reserved whether or not there are dots to put in it. */
 private val DotsHeight = 10.dp
 
 @Composable
@@ -862,7 +946,7 @@ private fun ShelfSelectionActions(onRemove: () -> Unit, onDelete: () -> Unit) {
             color = scheme.surfaceContainerHigh,
             modifier = Modifier
                 .weight(1f)
-                .height(44.dp),
+                .height(FooterControlHeight),
         ) {
             ActionLabel(
                 icon = Icons.Rounded.RemoveCircleOutline,
@@ -873,7 +957,7 @@ private fun ShelfSelectionActions(onRemove: () -> Unit, onDelete: () -> Unit) {
         MorphingButton(
             onClick = onDelete,
             color = scheme.errorContainer,
-            modifier = Modifier.height(44.dp),
+            modifier = Modifier.height(FooterControlHeight),
         ) {
             Icon(
                 imageVector = Icons.Rounded.Delete,
