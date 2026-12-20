@@ -102,12 +102,14 @@ import com.example.frogreader.ui.theme.LocalFrogColors
 fun ProfileScreen(
     contentPadding: PaddingValues = PaddingValues(),
     onOpenSettings: () -> Unit = {},
+    onOpenSearch: () -> Unit = {},
     onOpenStats: () -> Unit = {},
     onOpenAchievements: (() -> Unit)? = null,
     onOpenQuotesAndBookmarks: () -> Unit = {},
     onOpenReadingQueue: () -> Unit = {},
     onOpenReadingLog: () -> Unit = {},
     isActive: Boolean = true,
+    settingsHasBadge: Boolean = false,
     viewModel: ProfileViewModel = viewModel(factory = ProfileViewModel.Factory),
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -145,7 +147,10 @@ fun ProfileScreen(
             readingLogCount = readingLog.size,
             contentPadding = contentPadding,
             isActive = isActive,
-            onOpenSettings = onOpenSettings, onOpenStats = onOpenStats,
+            settingsHasBadge = settingsHasBadge,
+            onOpenSettings = onOpenSettings,
+            onOpenSearch = onOpenSearch,
+            onOpenStats = onOpenStats,
             onOpenAchievements = onOpenAchievements,
             onOpenQuotesAndBookmarks = onOpenQuotesAndBookmarks, onOpenReadingQueue = onOpenReadingQueue, onOpenReadingLog = onOpenReadingLog,
             onPickAvatar = onPickAvatar, onSaveGoal = viewModel::saveDailyGoal,
@@ -174,6 +179,7 @@ internal fun ProfileDashboard(
     readingLogCount: Int? = null,
     contentPadding: PaddingValues = PaddingValues(),
     onOpenSettings: () -> Unit = {},
+    onOpenSearch: () -> Unit = {},
     onOpenStats: () -> Unit = {},
     onOpenAchievements: (() -> Unit)? = null,
     onOpenQuotesAndBookmarks: () -> Unit = {},
@@ -183,6 +189,7 @@ internal fun ProfileDashboard(
     onSaveName: (String) -> Unit = {},
     onSaveGoal: suspend (Int) -> Unit = {},
     isActive: Boolean = true,
+    settingsHasBadge: Boolean = false,
 ) {
     val readMinutes = remember(stats) { stats.dailySeconds.values.sum() / 60 }
     val focusManager = LocalFocusManager.current
@@ -190,7 +197,7 @@ internal fun ProfileDashboard(
     var nameEditorBounds by remember { mutableStateOf<Rect?>(null) }
     var dashboardPosition by remember { mutableStateOf(Offset.Zero) }
     BoxWithConstraints(
-        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)
+        modifier = Modifier.fillMaxSize()
             .onGloballyPositioned { dashboardPosition = it.positionInRoot() }
             .pointerInput(focusManager, keyboard) {
                 awaitEachGesture {
@@ -220,7 +227,9 @@ internal fun ProfileDashboard(
                 onQueryChange = {},
                 searchHint = stringResource(R.string.profile_search_hint),
                 searchEnabled = false,
+                onSearchClick = onOpenSearch,
                 onOpenSettings = onOpenSettings,
+                settingsHasBadge = settingsHasBadge,
             ) {
                 ProfileCard(
                     name = settings.profileName,
@@ -252,11 +261,16 @@ internal fun ProfileDashboard(
                     onSaveGoal = onSaveGoal,
                     compact = compact,
                 )
+                val quoteCount = remember(books) { books.sumOf { it.quotes.size } }
+                val bookmarkCount = remember(books) { books.sumOf { it.bookmarks.size } }
+                val finishedCount = remember(books, readingLogCount) {
+                    readingLogCount ?: books.count { it.status == ReadingStatus.FINISHED }
+                }
                 ProfileSectionsCard(
-                    quotes = books.sumOf { it.quotes.size },
-                    bookmarks = books.sumOf { it.bookmarks.size },
+                    quotes = quoteCount,
+                    bookmarks = bookmarkCount,
                     toRead = readingQueueCount,
-                    finished = readingLogCount ?: books.count { it.status == ReadingStatus.FINISHED },
+                    finished = finishedCount,
                     onOpenQuotesAndBookmarks = onOpenQuotesAndBookmarks,
                     onOpenReadingQueue = onOpenReadingQueue,
                     onOpenReadingLog = onOpenReadingLog,
@@ -269,10 +283,6 @@ internal fun ProfileDashboard(
 
 /** Caps how far the sections card stretches on tall (tablet) windows. */
 private val ProfileSectionsMaxHeight = 360.dp
-
-// Placeholder until achievements exist; shown as "5 of 32" on the profile card.
-private const val PlaceholderAchievementsUnlocked = 5
-private const val PlaceholderAchievementsTotal = 32
 
 /**
  * A column whose last child receives at least the height left over by the others,
@@ -317,8 +327,6 @@ internal fun ProfileCard(
     onOpenStats: () -> Unit,
     onOpenAchievements: (() -> Unit)? = null,
     readMinutes: Long = 0,
-    achievementsUnlocked: Int = PlaceholderAchievementsUnlocked,
-    achievementsTotal: Int = PlaceholderAchievementsTotal,
     lastReadAtMillis: Long? = null,
     nowMillis: Long = System.currentTimeMillis(),
     onNameEditorBoundsChanged: (Rect?) -> Unit = {},
@@ -329,6 +337,8 @@ internal fun ProfileCard(
     var menuOpen by rememberSaveable { mutableStateOf(false) }
     var nameEditRequested by rememberSaveable { mutableStateOf(false) }
     val changeAvatarLabel = stringResource(R.string.profile_photo_change)
+    // No elevation: this app's surfaces are flat, and a hero shadow over the
+    // page background reads as a different design language.
     Surface(
         shape = RoundedCornerShape(FrogHeroCorner),
         color = frog.profileBottom,
@@ -402,6 +412,7 @@ internal fun ProfileCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                // Reserved for the Achievements screen when it is implemented.
                 ProfileActionTile(
                     icon = Icons.Rounded.EmojiEvents,
                     title = stringResource(R.string.profile_achievements),

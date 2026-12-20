@@ -41,3 +41,6 @@ AGENTS.md
 /docs/epub-engine-next-session.md
 
 /tool.zip
+
+/pdf-viewer/build/
+/rust/target/

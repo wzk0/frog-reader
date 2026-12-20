@@ -1,6 +1,5 @@
 package com.example.frogreader.data
 
-import com.example.frogreader.data.model.CacheStorage
 import java.io.Closeable
 import java.io.File
 import java.io.IOException
@@ -31,12 +30,9 @@ internal class ReaderCacheBudget(
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
     data class Limits(
-        // Sized for one large book rather than a shelf of small ones: the
-        // per-book snapshot cap is 16 MiB, and the parsed quota has to leave
-        // room for at least two of them to survive eviction.
-        val totalBytes: Long = 256L * 1024 * 1024,
-        val contentBytes: Long = 128L * 1024 * 1024,
-        val contentEntryBytes: Long = 16L * 1024 * 1024,
+        val totalBytes: Long = 64L * 1024 * 1024,
+        val contentBytes: Long = 32L * 1024 * 1024,
+        val contentEntryBytes: Long = contentBytes,
     ) {
         init {
             require(totalBytes >= 0 && contentBytes >= 0 && contentEntryBytes >= 0)
@@ -171,6 +167,46 @@ internal class ReaderCacheBudget(
         )
     }
 
+    /** Evicts every unpinned cached book and sweeps detached trash and stale usage markers. */
+    fun clearUnpinned(): Result = synchronized(maintenanceLock) {
+        val previousTrash = measure(trashDir).bytes
+        children(trashDir).forEach(::deleteTree)
+        val entries = collectEntries(null).toMutableMap()
+        val before = entries.values.totalBytes().plusCapped(previousTrash)
+        val evicted = linkedSetOf<String>()
+
+        entries.values.toList().forEach { entry ->
+            if (isPinned(entry.bookId)) return@forEach
+            val detached = detach(entry) ?: return@forEach
+            afterDetachForTests?.invoke(entry.bookId)
+            deleteTree(detached)
+            val remaining = entry.remeasure()
+            if (remaining.paths.isEmpty()) {
+                entries.remove(entry.bookId)
+                deleteUsage(entry.bookId)
+                evicted += entry.bookId
+            } else {
+                entries[entry.bookId] = remaining
+            }
+        }
+
+        children(usageDir).forEach { marker ->
+            if (!isPinned(marker.name) && !Files.isSymbolicLink(marker.toPath()) && marker.isFile) {
+                runCatching { Files.deleteIfExists(marker.toPath()) }
+            }
+        }
+
+        val current = collectEntries(null).values
+        Result(
+            beforeBytes = before,
+            afterBytes = current.totalBytes().plusCapped(measure(trashDir).bytes),
+            contentBytes = current.totalContentBytes().plusCapped(trashContentBytes()),
+            pinnedBytes = current.filter { isPinned(it.bookId) }.totalBytes(),
+            evictedBookIds = evicted,
+            orphanBookIds = emptySet(),
+        )
+    }
+
     /** Explicit replacement/deletion may purge a pinned book with [force]. */
     fun remove(bookId: String, force: Boolean = false): Boolean {
         requireSafeId(bookId)
@@ -187,55 +223,7 @@ internal class ReaderCacheBudget(
         }
     }
 
-    /**
-     * Everything the storage screen can bring back from the books.
-     *
-     * These roots hold extracted images, parsed snapshots and page layouts; a
-     * book's own file, its cover and user fonts live outside them. Sizes are
-     * measured, not taken from the usage markers, so an interrupted write or an
-     * older version cannot misreport them.
-     */
-    fun cacheSizes(): CacheStorage = synchronized(maintenanceLock) {
-        CacheStorage(
-            imagesBytes = measure(File(filesDir, "images")).bytes,
-            paginationBytes = measure(File(filesDir, "pagination")).bytes,
-            parsedBytes = measure(File(filesDir, "reader-content")).bytes,
-        )
-    }
-
-    /**
-     * Drops every regenerable cache and reports the bytes freed.
-     *
-     * Backs the explicit "clear caches" action, so unlike [trim] it does not
-     * spare a pinned book: whatever it removes is rebuilt on the next open, and
-     * a reader that loses those files behind its back is the documented cost of
-     * the user asking for them to go.
-     */
-    fun clearAll(): Long = synchronized(maintenanceLock) {
-        val roots = cacheRoots()
-        val before = roots.fold(0L) { total, root -> total.plusCapped(measure(root).bytes) }
-        roots.forEach { root ->
-            children(root).forEach { child ->
-                if (root == usageDir) {
-                    runCatching { Files.deleteIfExists(child.toPath()) }
-                } else {
-                    deleteTree(child)
-                }
-            }
-        }
-        val after = roots.fold(0L) { total, root -> total.plusCapped(measure(root).bytes) }
-        (before - after).coerceAtLeast(0L)
-    }
-
-    private fun cacheRoots(): List<File> = listOf(
-        File(filesDir, "images"),
-        File(filesDir, "reader-content"),
-        File(filesDir, "pagination"),
-        trashDir,
-        usageDir,
-    )
-
-    private fun isPinned(bookId: String): Boolean = synchronized(pinLock) { (pins[bookId] ?: 0) > 0 }
+    internal fun isPinned(bookId: String): Boolean = synchronized(pinLock) { (pins[bookId] ?: 0) > 0 }
 
     /**
      * Rename only a handful of top-level paths while pin acquisition is paused.
@@ -301,7 +289,10 @@ internal class ReaderCacheBudget(
             if (child.isDirectory && !Files.isSymbolicLink(child.toPath())) add(child.name, child, content = true)
         }
         children(File(filesDir, "pagination")).forEach { child ->
-            if (child.isFile && !Files.isSymbolicLink(child.toPath())) {
+            if (Files.isSymbolicLink(child.toPath())) return@forEach
+            if (child.isDirectory) {
+                add(child.name, child, content = false)
+            } else if (child.isFile) {
                 val suffix = PAGE_SUFFIXES.firstOrNull { child.name.endsWith(it) } ?: return@forEach
                 val bookId = child.name.removeSuffix(suffix)
                 if (bookId.isNotEmpty()) add(bookId, child, content = false)
@@ -350,7 +341,7 @@ internal class ReaderCacheBudget(
 
     private companion object {
         // Most specific first: otherwise an atomic scratch file is mis-owned.
-        val PAGE_SUFFIXES = listOf(".json.tmp", ".json.bak", ".json")
+        val PAGE_SUFFIXES = listOf(".json.tmp", ".json.bak", ".json", ".rpi.tmp", ".rpi")
 
         fun requireSafeId(bookId: String) {
             require(bookId.isNotEmpty() && bookId != "." && bookId != ".." &&

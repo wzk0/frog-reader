@@ -18,7 +18,7 @@
     <string name="reading_log_external">其他应用</string>
     <string name="reading_log_partial_order_hint">拖动把手可设置同一回忆月份或年份内的顺序。</string>
     <string name="reading_log_period">阅读期间</string>
-    <string name="reading_log_frogreader">@string/app_short_name</string>
+    <string name="reading_log_frogreader">青蛙阅读</string>
     <string name="reading_log_finished">已读完</string>
     <string name="reading_log_in_progress">在读</string>
     <string name="reading_log_abandoned">已放弃</string>
@@ -39,10 +39,10 @@
     <string name="reading_log_date_order">结束时间不能早于开始时间。</string>
     <string name="reading_log_rating">你的评分</string>
     <string name="reading_log_unrated">未评分</string>
+    <string name="reading_log_clear_rating">清除评分</string>
     <string name="reading_log_rating_value">%1$s 星（满分 5 星）</string>
     <string name="reading_log_rating_less">降低半星</string>
     <string name="reading_log_rating_more">提高半星</string>
-    <string name="reading_log_clear_rating">清除评分</string>
     <string name="reading_log_review">你的书评</string>
     <string name="reading_log_review_hint">有什么留在了心里？（可选）</string>
     <string name="reading_log_cover">封面</string>

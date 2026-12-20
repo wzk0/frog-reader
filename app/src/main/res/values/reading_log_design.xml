@@ -10,4 +10,16 @@
     <string name="reading_log_progress_percent">%1$d%%</string>
     <string name="reading_log_progress_read">已读 %1$d%%</string>
     <string name="reading_log_progress_stopped">停在第 %1$d%%</string>
+    <string name="reading_log_sort_short_finished_newest">最近读完</string>
+    <string name="reading_log_sort_short_finished_oldest">最早读完</string>
+    <string name="reading_log_sort_short_started_newest">最近开始</string>
+    <string name="reading_log_sort_short_started_oldest">最早开始</string>
+    <string name="reading_log_sort_short_manual">手动排序</string>
+    <string name="reading_log_verdict_5">神作</string>
+    <string name="reading_log_verdict_4">推荐</string>
+    <string name="reading_log_verdict_3">好看</string>
+    <string name="reading_log_verdict_2">一般</string>
+    <string name="reading_log_verdict_1">不对味</string>
+    <string name="reading_log_note_expand">展开书评</string>
+    <string name="reading_log_note_collapse">收起书评</string>
 </resources>

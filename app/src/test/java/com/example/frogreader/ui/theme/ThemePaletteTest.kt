@@ -6,10 +6,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
 import com.example.frogreader.data.AppTheme
+import com.example.frogreader.data.model.ProfileSearchCategory
 import com.example.frogreader.data.model.QuoteColor
 import com.example.frogreader.ui.reader.readerColors
 import com.example.frogreader.ui.reader.selectionToolbarPalette
 import com.example.frogreader.ui.reader.contentsRowBackground
+import com.example.frogreader.ui.reader.pdf.PdfToolbarColors
+import com.example.frogreader.data.model.PdfToolbarAppearance
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -95,6 +98,38 @@ class ThemePaletteTest {
         }
     }
 
+    @Test
+    fun `PDF toolbar colors protect labels and the page counter across appearances`() {
+        val palettes = AppTheme.entries.map { readerColors(it) } + listOf(
+            readerColors(AppTheme.WHITE, systemBlueScheme), readerColors(AppTheme.OLED, systemDarkBlueScheme),
+        )
+        palettes.forEach { colors ->
+            val toolbarColors = PdfToolbarAppearance.entries.associateWith { PdfToolbarColors(colors, it) }
+            val solid = toolbarColors.getValue(PdfToolbarAppearance.SOLID)
+            val clear = toolbarColors.getValue(PdfToolbarAppearance.CLEAR)
+            assertEquals(1f, solid.tint.alpha)
+            assertTrue(clear.tint.alpha < 1f)
+            val limit = clear.clearLuminanceLimit + 0.05f
+            val foreground = clear.ink.luminance() + 0.05f
+            assertTrue(
+                "Adaptive CLEAR protects the minimum contrast",
+                maxOf(limit, foreground) / minOf(limit, foreground) >= 4.5f,
+            )
+            toolbarColors.forEach { (mode, toolbar) ->
+                assertEquals(1f, toolbar.ink.alpha)
+                assertEquals(1f, toolbar.selectedInk.alpha)
+                assertEquals(1f, toolbar.counterInk.alpha)
+                for (paper in listOf(Color.White, Color.Black)) {
+                    val fill = toolbar.tint.compositeOver(paper)
+                    assertContrast("$mode label", toolbar.ink, fill)
+                    assertContrast("$mode selected label", toolbar.selectedInk, fill)
+                    assertContrast("$mode panel metadata", toolbar.panelColors.onChromeVariant, fill)
+                    assertContrast("$mode page counter", toolbar.counterInk, toolbar.counterTint.compositeOver(fill))
+                }
+            }
+        }
+    }
+
     private fun assertContrast(label: String, foreground: Color, background: Color, minimum: Float = 4.5f) {
         val painted = foreground.compositeOver(background)
         val light = maxOf(painted.luminance(), background.luminance())
@@ -111,10 +146,6 @@ class ThemePaletteTest {
     @Test
     fun `Beige foreground roles stay readable on every supporting surface`() {
         assertForegroundRoles(AppTheme.SEPIA)
-        val scheme = colorSchemeFor(AppTheme.SEPIA)
-        val frog = frogColorsFor(AppTheme.SEPIA, scheme, dynamicColor = false)
-        assertContrast("selected dock fill", frog.dockAccent, scheme.surfaceContainerHigh, 3f)
-        assertContrast("selected dock label", frog.onDockAccent, frog.dockAccent)
     }
 
     private fun assertForegroundRoles(theme: AppTheme) {
@@ -158,8 +189,6 @@ class ThemePaletteTest {
             assertContrast("profile statistics", frog.onProfile,
                 frog.onProfile.copy(alpha = 0.12f).compositeOver(background))
         }
-        assertContrast("inactive navigation", s.onSurfaceVariant, frog.nav)
-        assertContrast("selected navigation", s.onPrimaryContainer, s.primaryContainer)
         assertContrast("shelf label", frog.ink2, frog.folder.compositeOver(s.surface))
         assertContrast("progress label", s.onSurface, frog.pill.compositeOver(Color.Black))
     }
@@ -185,18 +214,21 @@ class ThemePaletteTest {
         val levels = listOf(s.surfaceContainerLowest, s.surfaceContainerLow, s.surfaceContainer,
             s.surfaceContainerHigh, s.surfaceContainerHighest).map { it.luminance() }
         assertTrue(levels.zipWithNext().all { (a, b) -> a > b })
-        assertTrue(s.surface.luminance() - s.surfaceContainer.luminance() >= 0.06f)
-        assertEquals(s.surfaceContainerLow, s.floatingSurface)
+        assertTrue(s.surfaceContainerLowest.luminance() - s.surface.luminance() >= 0.08f)
+        assertEquals(s.surfaceContainerLowest, s.floatingSurface)
     }
 
     @Test
-    fun `light inactive surfaces stay lightly tinted and stepper buttons separate from their group`() {
+    fun `light inactive surfaces stay neutral and stepper buttons separate from their group`() {
         val s = colorSchemeFor(AppTheme.WHITE)
+        // The rejected palette mixed yellow canvas and olive controls. Neutrals
+        // may have a slight cool cast, but must not drift back toward cream/olive.
         listOf(s.surface, s.surfaceContainerLow, s.surfaceContainer, s.surfaceContainerHigh,
             s.surfaceContainerHighest, s.secondaryContainer, s.outlineVariant).forEach { color ->
-            assertTrue("surface should carry a green tint: $color", color.green > color.red && color.green > color.blue)
-            assertTrue("surface tint is too saturated: $color",
-                maxOf(color.red, color.green, color.blue) - minOf(color.red, color.green, color.blue) < 0.06f)
+            assertTrue("neutral has yellow cast: $color", color.blue >= color.red)
+            assertTrue("neutral has olive cast: $color", color.blue >= color.green)
+            assertTrue("neutral is too saturated: $color",
+                maxOf(color.red, color.green, color.blue) - minOf(color.red, color.green, color.blue) < 0.04f)
         }
         val reader = readerColors(AppTheme.WHITE)
         assertTrue(reader.controlButton.luminance() - reader.control.luminance() >= 0.08f)
@@ -323,7 +355,7 @@ class ThemePaletteTest {
         assertEquals(lerp(systemBlueScheme.primaryContainer, systemBlueScheme.surface, 0.55f), colors.headerTop)
         assertEquals(systemBlueScheme.surface, colors.headerBottom)
         assertEquals(systemBlueScheme.surfaceContainerHigh, colors.chip)
-        assertEquals(systemBlueScheme.surfaceContainerLowest, colors.nav)
+        assertEquals(systemBlueScheme.surfaceContainerLowest, colors.dock.container)
         assertEquals(systemBlueScheme.primary.copy(alpha = 0.08f), colors.folder)
         assertEquals(systemBlueScheme.onSurface, colors.ink)
         assertEquals(systemBlueScheme.onSurfaceVariant, colors.ink2)
@@ -365,7 +397,7 @@ class ThemePaletteTest {
 
         assertEquals(Color.White, colors.background)
         assertEquals(pageScheme.onSurface, colors.text)
-        assertEquals(systemBlueScheme.surfaceContainerLow, colors.chrome)
+        assertEquals(systemBlueScheme.surfaceContainerLowest, colors.chrome)
         assertEquals(systemBlueScheme.primary, colors.accent)
         assertEquals(systemBlueScheme.onPrimary, colors.onAccent)
         assertEquals(systemBlueScheme.onSurfaceVariant, colors.onChromeVariant)
@@ -387,12 +419,12 @@ class ThemePaletteTest {
         val surfaces = listOf(s.surfaceContainerLowest, s.surfaceContainerLow,
             s.surfaceContainer, s.surfaceContainerHigh, s.surfaceContainerHighest)
         assertTrue(surfaces.map { it.luminance() }.zipWithNext().all { (a, b) -> a > b })
-        assertTrue(s.surface.luminance() - s.surfaceContainer.luminance() >= 0.06f)
+        assertTrue(s.surfaceContainerLowest.luminance() - s.surface.luminance() >= 0.08f)
         (surfaces + s.surface).forEach { color ->
             assertTrue("Beige must be warm: $color", color.red > color.green && color.green > color.blue)
-            assertTrue("Beige must not become ochre: $color", color.red - color.blue < 0.19f)
+            assertTrue("Beige must not become ochre: $color", color.red - color.blue < 0.15f)
         }
-        assertEquals(s.surfaceContainerLow, s.floatingSurface)
+        assertEquals(s.surfaceContainerLowest, s.floatingSurface)
     }
 
     @Test
@@ -403,8 +435,6 @@ class ThemePaletteTest {
             assertContrast("Beige header title", frog.ink, header)
             assertContrast("Beige search hint", frog.ink2, frog.glass.compositeOver(header))
         }
-        assertContrast("Beige inactive navigation", s.onSurfaceVariant, frog.nav)
-        assertContrast("Beige selected navigation", s.onPrimaryContainer, s.primaryContainer)
         assertContrast("Beige cover badge", s.onSurface, frog.pill.compositeOver(Color.Black))
         assertContrast("Beige shelf metadata", s.onSurfaceVariant, frog.folder.compositeOver(s.surface))
         val progressRow = frog.folder.compositeOver(s.surfaceContainer)
@@ -412,7 +442,25 @@ class ThemePaletteTest {
         assertContrast("Beige list author and format", s.onSurfaceVariant, progressRow)
         assertContrast("Beige list progress", s.primary, progressRow)
         assertTrue("Progress wash must not dominate the text", frog.folder.alpha <= 0.10f)
-        assertEquals(s.surfaceContainerLowest, frog.nav)
+        assertEquals(s.surfaceContainerLowest, frog.dock.container)
+    }
+
+    @Test
+    fun `dock icons and labels contrast in every palette`() {
+        val palettes = AppTheme.entries.map { theme ->
+            theme.name to frogColorsFor(theme, colorSchemeFor(theme), dynamicColor = false).dock
+        } + listOf(
+            "dynamic light" to dynamicFrogColors(systemBlueScheme, dark = false).dock,
+            "dynamic dark" to dynamicFrogColors(systemDarkBlueScheme, dark = true).dock,
+        )
+        palettes.forEach { (label, colors) ->
+            assertContrast("$label inactive tab", colors.content, colors.container, 3f)
+            assertContrast("$label selected tab", colors.onSelection, colors.selection)
+            assertContrast("$label add button", colors.onAction, colors.action)
+        }
+        val midnight = palettes.first { it.first == AppTheme.OLED.name }.second
+        assertEquals(midnight.selection, midnight.action)
+        assertEquals(midnight.onSelection, midnight.onAction)
     }
 
     @Test
@@ -471,6 +519,149 @@ class ThemePaletteTest {
             assertEquals("$name tile must be opaque", 1f, toolbar.tile.alpha)
             assertContrast("$name toolbar label on tile", toolbar.label, toolbar.tile)
             assertContrast("$name toolbar icon on tile", toolbar.icon, toolbar.tile, minimum = 3f)
+        }
+    }
+
+    @Test
+    fun `profile search categories and chrome preserve WCAG contrast across all themes and Material You`() {
+        val configs = listOf(
+            Triple("WHITE", colorSchemeFor(AppTheme.WHITE), frogColorsFor(AppTheme.WHITE, colorSchemeFor(AppTheme.WHITE), dynamicColor = false)),
+            Triple("SEPIA", colorSchemeFor(AppTheme.SEPIA), frogColorsFor(AppTheme.SEPIA, colorSchemeFor(AppTheme.SEPIA), dynamicColor = false)),
+            Triple("OLED", colorSchemeFor(AppTheme.OLED), frogColorsFor(AppTheme.OLED, colorSchemeFor(AppTheme.OLED), dynamicColor = false)),
+            Triple("dynamic light", systemBlueScheme, dynamicFrogColors(systemBlueScheme, dark = false)),
+            Triple("dynamic dark", systemDarkBlueScheme, dynamicFrogColors(systemDarkBlueScheme, dark = true)),
+        )
+
+        configs.forEach { (name, scheme, frog) ->
+            val search = frog.profileSearch
+            assertEquals("$name search bar opaque", 1f, search.searchBarContainer.alpha)
+            assertEquals("$name category order card opaque", 1f, search.categoryOrderContainer.alpha)
+            assertEquals("$name drag handle opaque", 1f, search.dragHandleContainer.alpha)
+
+            assertContrast("$name search bar text", scheme.onSurface, search.searchBarContainer)
+            assertContrast("$name search bar placeholder", scheme.onSurfaceVariant, search.searchBarContainer)
+            assertContrast("$name category order title", scheme.onSurface, search.categoryOrderContainer)
+            assertContrast("$name category order subtitle", scheme.onSurfaceVariant, search.categoryOrderContainer)
+            assertContrast("$name category order eye active", scheme.primary, search.categoryOrderContainer, minimum = 3f)
+            assertContrast("$name category order drag icon", scheme.onSurfaceVariant, search.dragHandleContainer, minimum = 3f)
+            assertContrast("$name category order Done button", scheme.onPrimary, scheme.primary)
+
+            val seenHeaderInks = HashSet<Color>()
+            val seenContainers = HashSet<Color>()
+            ProfileSearchCategory.entries.forEach { category ->
+                val p = search.paletteFor(category)
+                seenHeaderInks += p.headerInk
+                seenContainers += p.cardContainer
+
+                assertEquals("$name $category card opaque", 1f, p.cardContainer.alpha)
+                assertEquals("$name $category subtitle opaque", 1f, p.subtitleInk.alpha)
+                assertEquals("$name $category highlight opaque", 1f, p.highlightFill.alpha)
+
+                assertContrast("$name $category header on canvas", p.headerInk, scheme.surface)
+                assertContrast("$name $category title on card", p.titleInk, p.cardContainer)
+                assertContrast("$name $category subtitle on card", p.subtitleInk, p.cardContainer)
+                assertContrast("$name $category accent on card", p.accentInk, p.cardContainer)
+                assertContrast("$name $category highlight ink on fill", p.highlightInk, p.highlightFill)
+                assertContrast("$name $category icon on badge", p.iconInk, p.iconBadgeContainer, minimum = 3f)
+            }
+            val categoryCount = ProfileSearchCategory.entries.size
+            assertEquals("$name must have a distinct header ink for each category", categoryCount, seenHeaderInks.size)
+            assertEquals("$name must have a distinct card container for each category", categoryCount, seenContainers.size)
+        }
+    }
+
+    @Test
+    fun `reading log controls, split pills, verdict badges, and notes preserve contrast across all themes`() {
+        val configs = listOf(
+            Triple("WHITE", colorSchemeFor(AppTheme.WHITE), frogColorsFor(AppTheme.WHITE, colorSchemeFor(AppTheme.WHITE), dynamicColor = false)),
+            Triple("SEPIA", colorSchemeFor(AppTheme.SEPIA), frogColorsFor(AppTheme.SEPIA, colorSchemeFor(AppTheme.SEPIA), dynamicColor = false)),
+            Triple("OLED", colorSchemeFor(AppTheme.OLED), frogColorsFor(AppTheme.OLED, colorSchemeFor(AppTheme.OLED), dynamicColor = false)),
+            Triple("dynamic light", systemBlueScheme, dynamicFrogColors(systemBlueScheme, dark = false)),
+            Triple("dynamic dark", systemDarkBlueScheme, dynamicFrogColors(systemDarkBlueScheme, dark = true)),
+        )
+
+        configs.forEach { (name, scheme, frog) ->
+            val log = frog.readingLog
+            assertEquals("$name filter track opaque", 1f, log.filterTrack.alpha)
+            assertEquals("$name note container opaque", 1f, log.noteContainer.alpha)
+            assertContrast("$name filter count", scheme.onSurface, log.filterTrack)
+            assertContrast("$name filter label", scheme.onSurfaceVariant, log.filterTrack)
+            assertContrast("$name selected filter tab", scheme.onPrimary, scheme.primary)
+            assertContrast("$name note collapsed", scheme.onSurfaceVariant, log.noteContainer)
+            assertContrast("$name note expanded", scheme.onSurface, log.noteContainer)
+
+            listOf(
+                "inProgress" to log.inProgress,
+                "finished" to log.finished,
+                "abandoned" to log.abandoned,
+            ).forEach { (pillName, pill) ->
+                assertEquals("$name $pillName leading opaque", 1f, pill.leadingFill.alpha)
+                assertEquals("$name $pillName trailing opaque", 1f, pill.trailingFill.alpha)
+                assertContrast("$name $pillName leading ink", pill.leadingInk, pill.leadingFill)
+                assertContrast("$name $pillName trailing ink", pill.trailingInk, pill.trailingFill)
+            }
+
+            listOf(
+                "verdict5" to log.verdict5,
+                "verdict4" to log.verdict4,
+                "verdict3" to log.verdict3,
+                "verdict2" to log.verdict2,
+                "verdict1" to log.verdict1,
+            ).forEach { (verdictName, badge) ->
+                assertEquals("$name $verdictName fill opaque", 1f, badge.fill.alpha)
+                assertContrast("$name $verdictName ink", badge.ink, badge.fill)
+            }
+        }
+
+        val lightLog = frogColorsFor(AppTheme.WHITE, colorSchemeFor(AppTheme.WHITE), dynamicColor = false).readingLog
+        listOf(
+            lightLog.filterTrack,
+            lightLog.noteContainer,
+            lightLog.abandoned.leadingFill,
+            lightLog.abandoned.trailingFill,
+        ).forEach { color ->
+            assertTrue("Light reading log neutral has yellow cast: $color", color.blue >= color.red)
+            assertTrue("Light reading log neutral has olive cast: $color", color.blue >= color.green)
+            assertTrue(
+                "Light reading log neutral is too saturated: $color",
+                maxOf(color.red, color.green, color.blue) - minOf(color.red, color.green, color.blue) < 0.04f,
+            )
+        }
+    }
+
+    @Test
+    fun `storage segment colors maintain distinct hues and 3 to 1 contrast on cards across all themes`() {
+        val configs = listOf(
+            Triple("WHITE", colorSchemeFor(AppTheme.WHITE), frogColorsFor(AppTheme.WHITE, colorSchemeFor(AppTheme.WHITE), dynamicColor = false)),
+            Triple("SEPIA", colorSchemeFor(AppTheme.SEPIA), frogColorsFor(AppTheme.SEPIA, colorSchemeFor(AppTheme.SEPIA), dynamicColor = false)),
+            Triple("OLED", colorSchemeFor(AppTheme.OLED), frogColorsFor(AppTheme.OLED, colorSchemeFor(AppTheme.OLED), dynamicColor = false)),
+            Triple("dynamic light", systemBlueScheme, dynamicFrogColors(systemBlueScheme, dark = false)),
+            Triple("dynamic dark", systemDarkBlueScheme, dynamicFrogColors(systemDarkBlueScheme, dark = true)),
+        )
+
+        configs.forEach { (name, scheme, frog) ->
+            val segments = frog.storageSegments
+            val entries = listOf(
+                "books" to segments.books,
+                "covers" to segments.covers,
+                "fonts" to segments.fonts,
+                "cache" to segments.cache,
+                "data" to segments.data,
+            )
+            entries.forEach { (label, color) ->
+                assertEquals("$name storage $label must be opaque", 1f, color.alpha)
+                assertContrast(
+                    "$name storage $label on card",
+                    color,
+                    scheme.surfaceContainerLowest,
+                    minimum = 3f,
+                )
+            }
+            assertEquals(
+                "$name storage segments must stay visually distinct",
+                entries.size,
+                entries.map { it.second }.toSet().size,
+            )
         }
     }
 }

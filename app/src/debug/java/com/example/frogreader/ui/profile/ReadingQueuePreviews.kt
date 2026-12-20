@@ -23,6 +23,7 @@ private val previewQueue = listOf(
     ReadingQueueEntry("short", "Never Let Me Go", "Kazuo Ishiguro"),
 )
 
+@Preview(name = "窄屏大字", widthDp = 320, heightDp = 720, fontScale = 1.3f)
 @Preview(name = "Reading Queue · Midnight", widthDp = 393, heightDp = 852, showSystemUi = true)
 @Composable private fun ReadingQueueDarkPreview() = QueuePreview(AppTheme.OLED)
 

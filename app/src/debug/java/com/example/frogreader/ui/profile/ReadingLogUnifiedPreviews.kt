@@ -18,6 +18,7 @@ private val unifiedReading = ReadingLogEntry("unified", "Bob and I", "Uwe Hat Si
     status = ReadingLogStatus.FINISHED, startedOn = ReadingLogDate(2026, 10, 1), finishedOn = ReadingLogDate(2026, 10, 7),
     ratingHalfStars = 7, review = "A story I will come back to. Quiet, funny and full of surprises.")
 
+@Preview(name = "窄屏大字", widthDp = 320, heightDp = 720, fontScale = 1.3f)
 @Preview(name = "Unified Log · Add · Light", widthDp = 393, heightDp = 852)
 @Composable fun UnifiedLogAdd() = UnifiedEditorPreview(AppTheme.WHITE, isNew = true)
 

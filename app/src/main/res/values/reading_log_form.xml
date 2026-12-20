@@ -6,4 +6,19 @@
     <string name="reading_log_cover_remove">移除</string>
     <string name="reading_log_date_not_set">未设置</string>
     <string name="reading_log_full_review">阅读完整书评</string>
+    <string name="reading_log_started_today">今天开始</string>
+    <string name="reading_log_finished_today">今天读完</string>
+    <string name="reading_log_stopped_today">今天中止</string>
+    <string name="reading_log_clear_date">清除日期</string>
+    <string name="reading_log_progress_label">进度</string>
+    <string name="reading_log_add_review">写书评</string>
+    <string name="reading_log_edit_review">编辑书评</string>
+    <string name="reading_log_review_prompt">这本书给你留下了什么？</string>
+    <string name="reading_log_tap_to_review">点一下，记下留在心里的部分</string>
+    <string name="reading_log_precision_day">日</string>
+    <string name="reading_log_precision_month">月</string>
+    <string name="reading_log_precision_year">年</string>
+    <string name="reading_log_today">今天</string>
+    <string name="reading_log_yesterday">昨天</string>
+    <string name="reading_log_clear">清除</string>
 </resources>

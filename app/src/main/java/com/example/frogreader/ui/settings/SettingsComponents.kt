@@ -1,12 +1,8 @@
 package com.example.frogreader.ui.settings
 
-import com.example.frogreader.ui.components.SpaceAfterHeading
-import com.example.frogreader.ui.components.cardSurface
-import com.example.frogreader.ui.components.connectedCardShape
-import com.example.frogreader.ui.components.connectedCard
-import com.example.frogreader.ui.components.ConnectedCardGap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,14 +17,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeFlexibleTopAppBar
@@ -38,11 +37,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
+import com.example.frogreader.ui.components.ConnectedCardGap
+import com.example.frogreader.ui.components.cardSurface
+import com.example.frogreader.ui.components.connectedCardShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -68,12 +68,11 @@ internal fun SettingsPageScaffold(
     title: String,
     onBack: () -> Unit,
     scrollContent: Boolean = true,
-    modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
             .nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = MaterialTheme.colorScheme.background,
@@ -106,7 +105,7 @@ internal fun SettingsPageScaffold(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .then(if (scrollContent) Modifier.verticalScroll(rememberScrollState()) else Modifier)
-                .padding(start = 16.dp, end = 16.dp, top = SpaceAfterHeading),
+                .padding(horizontal = 16.dp),
             content = {
                 content()
                 if (scrollContent) Spacer(Modifier.height(40.dp))
@@ -115,6 +114,15 @@ internal fun SettingsPageScaffold(
     }
 }
 
+/**
+ * A group of settings rows, drawn in this fork's connected-card language.
+ *
+ * Upstream paints one 28 dp surface with 1 dp dividers between rows. Here the
+ * group keeps its outer 24 dp corners and its rows are separated by a 2 dp cut
+ * of the page background, which is what the rest of this app looks like.
+ * [SettingsDivider] is that cut, so upstream pages need no changes to inherit
+ * the look.
+ */
 @Composable
 internal fun SettingsCard(
     modifier: Modifier = Modifier,
@@ -122,27 +130,22 @@ internal fun SettingsCard(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = SettingsCardShape,
+        shape = connectedCardShape(),
         color = MaterialTheme.colorScheme.cardSurface,
         content = { Column(content = content) },
     )
 }
 
+/** The 2 dp cut between two connected rows: background, never a hairline. */
 @Composable
-internal fun SettingsRows(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(ConnectedCardGap), content = content)
-}
-
-@Composable
-internal fun SettingsCardRow(
-    first: Boolean = true,
-    last: Boolean = true,
-    containerColor: Color = MaterialTheme.colorScheme.cardSurface,
-    content: @Composable () -> Unit,
-) {
-    Box(Modifier.fillMaxWidth().connectedCard(containerColor, connectedCardShape(first, last))) {
-        content()
-    }
+internal fun SettingsDivider(start: androidx.compose.ui.unit.Dp = 0.dp) {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(ConnectedCardGap)
+            .padding(start = start)
+            .background(MaterialTheme.colorScheme.background),
+    )
 }
 
 @Composable
@@ -176,7 +179,7 @@ internal fun SettingsNavigationRow(
         if (showChevron) {
             Spacer(Modifier.width(4.dp))
             Icon(
-                imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(22.dp),
@@ -310,7 +313,7 @@ internal fun <T> SettingsSegmentedControl(
 }
 
 @Composable
-internal fun SettingsSectionLabel(text: String, bottomSpacing: Dp = SpaceAfterHeading) {
+internal fun SettingsSectionLabel(text: String, bottomSpacing: androidx.compose.ui.unit.Dp = 10.dp) {
     Text(
         text = text,
         style = MaterialTheme.typography.labelLarge.copy(
@@ -318,7 +321,7 @@ internal fun SettingsSectionLabel(text: String, bottomSpacing: Dp = SpaceAfterHe
             letterSpacing = 0.1.sp,
         ),
         color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 8.dp, bottom = bottomSpacing).semantics { heading() },
+        modifier = Modifier.padding(start = 8.dp, bottom = bottomSpacing),
     )
 }
 
@@ -368,15 +371,13 @@ private fun SettingsRowText(title: String, subtitle: String, modifier: Modifier 
             ),
             color = MaterialTheme.colorScheme.onSurface,
         )
-        if (subtitle.isNotBlank()) {
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodyMedium.copy(
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
-                ),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        if (subtitle.isNotBlank()) Text(
+            text = subtitle,
+            style = MaterialTheme.typography.bodyMedium.copy(
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+            ),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }

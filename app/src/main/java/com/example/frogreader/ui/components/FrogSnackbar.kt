@@ -11,23 +11,24 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarData
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
@@ -43,7 +44,6 @@ import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.example.frogreader.R
-import com.example.frogreader.ui.theme.floatingSurface
 import kotlinx.coroutines.delay
 
 /** One themed presentation for transient messages, including Undo, throughout the app. */
@@ -105,32 +105,46 @@ internal fun frogSnackbarDurationMillis(duration: SnackbarDuration): Long = when
     SnackbarDuration.Indefinite -> Long.MAX_VALUE
 }
 
-/** Kept separate so native previews can display long text and actions without a timer. */
+/** Separate from the queue so previews can exercise actions without a timer. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun FrogSnackbar(data: SnackbarData, modifier: Modifier = Modifier, enabled: Boolean = true) {
     val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(24.dp)
-    val actionLabel = data.visuals.actionLabel
-    Snackbar(
-        modifier = modifier.padding(horizontal = 20.dp, vertical = 8.dp)
-            .border(1.dp, colors.outlineVariant, shape),
-        shape = shape,
-        containerColor = colors.floatingSurface,
-        contentColor = colors.onSurface,
-        actionContentColor = colors.primary,
-        dismissActionContentColor = colors.onSurfaceVariant,
-        // Leave the message its full width, even at large font sizes.
-        actionOnNewLine = actionLabel != null,
-        action = actionLabel?.let { label ->
-            { TextButton(onClick = data::performAction, enabled = enabled,
-                colors = ButtonDefaults.textButtonColors(contentColor = colors.primary)) { Text(label) } }
-        },
-        dismissAction = if (data.visuals.withDismissAction) {
-            { IconButton(onClick = data::dismiss, enabled = enabled) {
-                Icon(Icons.Rounded.Close, stringResource(R.string.notification_dismiss))
-            } }
-        } else null,
-    ) {
-        Text(data.visuals.message, style = MaterialTheme.typography.bodyMedium)
+    val shape = MaterialTheme.shapes.large
+    val action = data.visuals.actionLabel
+    BoxWithConstraints(modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+        val separateAction = maxWidth < 320.dp || LocalDensity.current.fontScale > 1.3f ||
+            (action?.length ?: 0) > 5
+        Snackbar(
+            // Material's Snackbar owns its elevation. Clip outside its Surface to
+            // keep the native layout and inverse colors without the cast shadow.
+            modifier = Modifier.fillMaxWidth().clip(shape),
+            shape = shape,
+            actionOnNewLine = action != null && separateAction,
+            action = action?.let { label ->
+                {
+                    Button(
+                        onClick = data::performAction,
+                        enabled = enabled,
+                        shapes = ButtonDefaults.shapes(),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = colors.primaryContainer,
+                            contentColor = colors.onPrimaryContainer,
+                        ),
+                        contentPadding = ButtonDefaults.ExtraSmallContentPadding,
+                        elevation = null,
+                    ) { Text(label, style = MaterialTheme.typography.labelLarge) }
+                }
+            },
+            dismissAction = if (data.visuals.withDismissAction) {
+                {
+                    IconButton(onClick = data::dismiss, enabled = enabled) {
+                        Icon(Icons.Rounded.Close, stringResource(R.string.notification_dismiss))
+                    }
+                }
+            } else null,
+        ) {
+            Text(data.visuals.message, style = MaterialTheme.typography.bodyMedium)
+        }
     }
 }

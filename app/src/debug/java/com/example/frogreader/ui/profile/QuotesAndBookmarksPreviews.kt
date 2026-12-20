@@ -23,6 +23,7 @@ private val sampleAnnotatedBooks = listOf(
         bookmarks = listOf(Bookmark("b2", 0, 0, "A small detail can change the way we see an ordinary day.", 2))),
 )
 
+@Preview(name = "窄屏大字", widthDp = 320, heightDp = 720, fontScale = 1.3f)
 @Preview(name = "Quotes & Bookmarks · books", widthDp = 393, heightDp = 852, showSystemUi = true)
 @Composable
 private fun SavedBooksPreview() = FrogReaderTheme(AppTheme.WHITE) {

@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_storage_title">储存</string>
+    <string name="settings_storage_summary_default">管理书库与缓存</string>
+    <string name="settings_storage_summary_with_cache">%1$s · 缓存 %2$s</string>
+    <string name="settings_storage_summary_total_only">已用 %1$s</string>
+    <string name="storage_hero_label">青蛙阅读占用</string>
+    <string name="storage_measuring">正在统计占用…</string>
+    <string name="storage_empty_summary">还没有书籍</string>
+    <string name="storage_summary_books_and_cache">%1$s · 缓存 %2$s</string>
+    <string name="storage_summary_books_clean_cache">%1$s · 缓存已清空</string>
+    <string name="storage_summary_cache_only">阅读缓存 %1$s</string>
+    <string name="storage_clear_cache_action">清理缓存 · %1$s</string>
+    <string name="storage_clear_cache_clean">缓存已清空</string>
+    <string name="storage_clearing_cache">正在清理缓存…</string>
+    <string name="storage_bar_a11y_empty">占用构成：空</string>
+    <string name="storage_bar_a11y_summary">占用构成：%1$s</string>
+    <string name="storage_bar_a11y_item">%1$s %2$s</string>
+    <string name="storage_load_error">无法读取占用信息</string>
+    <string name="storage_load_error_subtitle">请稍后再试。</string>
+    <string name="storage_retry">重试</string>
+    <string name="storage_breakdown_section">占用构成</string>
+    <string name="storage_category_books">书籍</string>
+    <string name="storage_category_covers">封面</string>
+    <string name="storage_category_fonts">自定义字体</string>
+    <string name="storage_category_cache">阅读缓存</string>
+    <string name="storage_category_data">书库数据</string>
+    <string name="storage_books_subtitle_empty">离线书籍文件</string>
+    <string name="storage_books_subtitle">%1$s · 离线书籍文件</string>
+    <string name="storage_covers_subtitle_empty">书库缩略图</string>
+    <string name="storage_covers_subtitle">%1$s · 书库缩略图</string>
+    <string name="storage_fonts_subtitle_empty">还没有导入自定义字体</string>
+    <string name="storage_fonts_subtitle">%1$s · 导入的阅读字体</string>
+    <string name="storage_cache_subtitle">已解析章节、插图与排版 · 会自动重建</string>
+    <string name="storage_data_subtitle">数据库、进度、笔记与书签</string>
+    <string name="storage_optimize_section">书库优化</string>
+    <string name="storage_optimize_title">压缩书库文件</string>
+    <string name="storage_optimize_desc_both">%1$s（%2$s）与 %3$s（%4$s）可以压缩以节省空间。阅读进度、摘录和书签不受影响。</string>
+    <string name="storage_optimize_desc_fb2_only">%1$s（%2$s）可以压缩以节省空间。阅读进度、摘录和书签不受影响。</string>
+    <string name="storage_optimize_desc_covers_only">%1$s（%2$s）可以缩小并压缩以节省空间。阅读进度、摘录和书签不受影响。</string>
+    <string name="storage_optimize_action">优化书库</string>
+    <string name="storage_optimizing_progress">正在优化 %1$d / %2$d</string>
+    <string name="storage_optimizing_preparing">正在优化书库…</string>
+    <string name="storage_optimizing_reassurance">阅读进度、摘录和书签保持原样。</string>
+    <string name="storage_optimized_title">书库已优化</string>
+    <string name="storage_optimized_subtitle">所有书籍与封面都已用紧凑格式保存。</string>
+    <string name="storage_footer_reassurance">清理缓存不会删除书籍、阅读进度、摘录或书签；缓存的分页与插图会在需要时自动重建。</string>
+    <string name="storage_snackbar_cache_cleared">已释放 %1$s</string>
+    <string name="storage_snackbar_cache_already_clear">缓存已经是空的</string>
+    <string name="storage_snackbar_optimized_freed">书库已优化 · 释放 %1$s</string>
+    <string name="storage_snackbar_optimized_no_savings">书库优化完成</string>
+    <string name="storage_snackbar_clear_failed">清理阅读缓存失败，请重试。</string>
+    <string name="storage_snackbar_optimize_failed">书库优化未能完成，请重试。</string>
+    <plurals name="storage_books_count">
+        <item quantity="one">%1$d 本书</item>
+        <item quantity="other">%1$d 本书</item>
+    </plurals>
+    <plurals name="storage_covers_count">
+        <item quantity="one">%1$d 张封面</item>
+        <item quantity="other">%1$d 张封面</item>
+    </plurals>
+    <plurals name="storage_fonts_count">
+        <item quantity="one">%1$d 个字体</item>
+        <item quantity="other">%1$d 个字体</item>
+    </plurals>
+    <plurals name="storage_plain_fb2_count">
+        <item quantity="one">%1$d 本未压缩的 FB2</item>
+        <item quantity="other">%1$d 本未压缩的 FB2</item>
+    </plurals>
+    <plurals name="storage_oversized_covers_count">
+        <item quantity="one">%1$d 张过大的封面</item>
+        <item quantity="other">%1$d 张过大的封面</item>
+    </plurals>
+</resources>

@@ -11,24 +11,24 @@ import java.time.ZoneOffset
 import java.util.Locale
 
 class ReadingLogDatePickerTest {
-    @Test fun `dates use the English UI language on a Ukrainian phone`() {
+    @Test fun `dates use the Chinese UI language on a Ukrainian phone`() {
         val original = Locale.getDefault()
         try {
             Locale.setDefault(Locale.forLanguageTag("uk-UA"))
-            assertEquals(Locale.ENGLISH, readingLogUiLocale())
-            assertEquals("8 Oct 2026", formatReadingLogDate(ReadingLogDate(2026, 10, 8)))
-            assertEquals("Oct 2026", formatReadingLogDate(ReadingLogDate(2026, 10)))
-            assertEquals("2026", formatReadingLogDate(ReadingLogDate(2026)))
-            assertEquals("October", java.time.Month.OCTOBER.getDisplayName(java.time.format.TextStyle.FULL_STANDALONE, readingLogUiLocale()))
+            assertEquals(Locale.SIMPLIFIED_CHINESE, readingLogUiLocale())
+            assertEquals("2026年10月8日", formatReadingLogDate(ReadingLogDate(2026, 10, 8)))
+            assertEquals("2026年10月", formatReadingLogDate(ReadingLogDate(2026, 10)))
+            assertEquals("2026年", formatReadingLogDate(ReadingLogDate(2026)))
+            assertEquals("十月", java.time.Month.OCTOBER.getDisplayName(java.time.format.TextStyle.FULL_STANDALONE, readingLogUiLocale()))
         } finally {
             Locale.setDefault(original)
         }
     }
 
-    @Test fun `English UI locale retains the English regional preference`() {
-        assertEquals(Locale.UK, readingLogUiLocale(Locale.UK))
-        assertEquals(Locale.US, readingLogUiLocale(Locale.US))
-        assertEquals(Locale.ENGLISH, readingLogUiLocale(Locale.forLanguageTag("ru-RU")))
+    @Test fun `date picker uses the same language as the app`() {
+        assertEquals(Locale.SIMPLIFIED_CHINESE, readingLogUiLocale(Locale.UK))
+        assertEquals(Locale.SIMPLIFIED_CHINESE, readingLogUiLocale(Locale.US))
+        assertEquals(Locale.SIMPLIFIED_CHINESE, readingLogUiLocale(Locale.forLanguageTag("ru-RU")))
     }
 
     @Test fun `remembered years scroll from the current year down to 1900`() {
@@ -174,5 +174,29 @@ class ReadingLogDatePickerTest {
         assertNull(exactMillisForCalendarPeriod(original, 2030, 10))
         assertNull(exactMillisForCalendarPeriod(original, 2026, 2))
         assertNull(exactMillisForCalendarPeriod(null, 2026, 10))
+    }
+
+    @Test fun `month precision blocks future months in the current year and validates save state`() {
+        val today = LocalDate.of(2026, 11, 27)
+        assertTrue(readingLogMonthSelectable(ReadingLogDate(2026, 11), today))
+        assertTrue(readingLogMonthSelectable(ReadingLogDate(2026, 1), today))
+        assertTrue(readingLogMonthSelectable(ReadingLogDate(2025, 12), today))
+        assertFalse(readingLogMonthSelectable(ReadingLogDate(2026, 12), today))
+        assertFalse(readingLogMonthSelectable(ReadingLogDate(2027, 1), today))
+
+        assertTrue(readingLogDatePickerCanSave(ReadingDatePrecision.MONTH, ReadingLogDate(2026, 11), today))
+        assertFalse(readingLogDatePickerCanSave(ReadingDatePrecision.MONTH, ReadingLogDate(2026, 12), today))
+        assertTrue(readingLogDatePickerCanSave(ReadingDatePrecision.YEAR, ReadingLogDate(2026), today))
+        assertFalse(readingLogDatePickerCanSave(ReadingDatePrecision.YEAR, ReadingLogDate(2027), today))
+        assertTrue(readingLogDatePickerCanSave(ReadingDatePrecision.UNKNOWN, null, today))
+        assertFalse(readingLogDatePickerCanSave(ReadingDatePrecision.EXACT, null, today))
+    }
+
+    @Test fun `calendar month rows cover all twelve months in chronological order`() {
+        assertEquals(
+            listOf(listOf(1, 2, 3), listOf(4, 5, 6), listOf(7, 8, 9), listOf(10, 11, 12)),
+            readingLogCalendarMonths,
+        )
+        assertEquals((1..12).toSet(), readingLogCalendarMonths.flatten().toSet())
     }
 }

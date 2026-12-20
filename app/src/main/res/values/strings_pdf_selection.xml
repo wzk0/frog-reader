@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pdf_selection_highlight">高亮</string>
+    <string name="pdf_selection_add_note">添加笔记</string>
+    <plurals name="pdf_selection_delete_highlights">
+        <item quantity="one">删除高亮</item>
+        <item quantity="other">删除 %1$d 处高亮</item>
+    </plurals>
+</resources>

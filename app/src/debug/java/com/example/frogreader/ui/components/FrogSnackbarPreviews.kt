@@ -33,9 +33,10 @@ import com.example.frogreader.ui.theme.FrogReaderTheme
     FrogReaderTheme(theme, dynamicColor = dynamic) {
         Surface(color = MaterialTheme.colorScheme.surface) {
             Column(Modifier.fillMaxSize().padding(vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                FrogSnackbar(previewData("“The Murder of Roger Ackroyd” added to your library"))
-                FrogSnackbar(previewData("“The Murder of Roger Ackroyd” removed from your reading log", "Undo", true))
-                FrogSnackbar(previewData("Could not save your changes. Please try again.", dismiss = true))
+                FrogSnackbar(previewData("《罗杰疑案》已加入书库"))
+                FrogSnackbar(previewData("已移除阅读记录", "撤销"))
+                FrogSnackbar(previewData("已从待读书单移除《银河系漫游指南》", "撤销", true))
+                FrogSnackbar(previewData("无法保存更改，请重试。", dismiss = true))
             }
         }
     }

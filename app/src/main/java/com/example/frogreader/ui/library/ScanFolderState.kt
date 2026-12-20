@@ -11,49 +11,24 @@ import com.example.frogreader.data.BookRepository
 import com.example.frogreader.data.DuplicateMatch
 import com.example.frogreader.data.FolderScanner
 import com.example.frogreader.data.ImportMode
-import com.example.frogreader.data.model.Book
+import com.example.frogreader.data.ImportShelfDestination
+import com.example.frogreader.data.StagedImport
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
 /** How far a batch has got, for the bar above the button. */
 data class ScanImportProgress(val done: Int, val total: Int)
-
-/**
- * Where a scanned folder's books should be filed, from the two switches the
- * screen offers.
- *
- * Only one of them can apply: a folder with subfolders is question A, a folder
- * without is question B. Resolving that here, once per batch, keeps the two
- * switches from being able to contradict each other halfway through a scan.
- */
-internal data class ScanShelfPlan(
-    /** One shelf per subfolder, named after it. */
-    val perSubfolder: Boolean,
-    /** One shelf for everything, named after the picked folder. */
-    val wholeFolder: String?,
-) {
-    /** The shelf a file from [folder] belongs on, or null to leave it loose. */
-    fun shelfFor(folder: String): String? = when {
-        perSubfolder && folder.isNotEmpty() -> folder
-        else -> wholeFolder
-    }
-}
-
-internal fun scanShelfPlan(
-    subfolders: List<String>,
-    subfolderShelves: Boolean,
-    folderShelf: Boolean,
-    folderName: String,
-): ScanShelfPlan = ScanShelfPlan(
-    perSubfolder = subfolderShelves && subfolders.isNotEmpty(),
-    wholeFolder = folderName.trim()
-        .takeIf { folderShelf && subfolders.isEmpty() && it.isNotEmpty() },
-)
 
 /**
  * Everything the scan screen knows, and everything it does.
@@ -73,9 +48,10 @@ internal fun scanShelfPlan(
 @Stable
 class ScanFolderState(
     private val repository: BookRepository,
-    private val scope: CoroutineScope,
+    scope: CoroutineScope,
     private val cacheDir: File,
 ) {
+    private val scope = CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job]))
 
     val rows = mutableStateListOf<ScanRow>()
 
@@ -92,32 +68,16 @@ class ScanFolderState(
     var importing by mutableStateOf<ScanImportProgress?>(null)
         private set
 
-    /**
-     * Whether a finished batch should also build one shelf per subfolder.
-     *
-     * On by default: the folders are already the user's own classification, and
-     * a library scanned from `Books/` with `Novels/` and `Poems/` inside it is
-     * asking to be filed that way. The row that shows this switch only appears
-     * when the scan actually found a subfolder, so a flat folder never sees it.
-     */
-    var subfolderShelves by mutableStateOf(true)
+    private val folderShelves = mutableMapOf<String, ImportShelfDestination.Existing>()
+    private var destinationChosen = false
+    internal var byFolder by mutableStateOf(false)
+        private set
 
-    /**
-     * Whether a folder with no subfolders becomes one shelf of its own.
-     *
-     * The same offer, for the flat case: a picked folder called `科幻` holding
-     * twelve files is a shelf called 科幻, whether or not it has any folders
-     * inside it. Only one of the two can apply at a time — the scan knows which
-     * by the time it starts adding.
-     */
-    var folderShelf by mutableStateOf(true)
+    internal var shelfDestination by mutableStateOf<ImportShelfDestination?>(null)
+        private set
 
-    /** Non-blank subfolders found so far, in natural order, for the switch row. */
-    val subfolders: List<String>
-        get() = rows.map { it.folder }
-            .filter { it.isNotEmpty() }
-            .distinct()
-            .sortedWith(NaturalOrder)
+    internal val shelfNameValid: Boolean
+        get() = (shelfDestination as? ImportShelfDestination.New)?.name?.isNotBlank() ?: true
 
     /** Questions raised by the batch. Its own, so it cannot collide with the library's. */
     val conflicts = ConflictPrompt()
@@ -154,14 +114,15 @@ class ScanFolderState(
                         id = candidate.documentId,
                         uri = candidate.uri,
                         name = candidate.name,
+                        folder = candidate.folder,
                         format = candidate.format,
                         sizeBytes = candidate.sizeBytes,
                         lastModifiedMillis = candidate.lastModifiedMillis,
-                        folder = candidate.folder,
                         // Something readable in the row from the first frame.
                         // The real title replaces it a moment later.
                         title = candidate.name.substringBeforeLast('.'),
                     )
+                    if (!destinationChosen && row.folder.isNotEmpty()) byFolder = true
                     rows += row
                     work.send(row.id)
                 }
@@ -258,51 +219,39 @@ class ScanFolderState(
         conflicts.answer(choice, applyToRest)
     }
 
+    internal fun chooseShelf(destination: ImportShelfDestination?) {
+        if (importing != null) return
+        destinationChosen = true
+        byFolder = false
+        shelfDestination = destination
+    }
+
+    internal fun chooseSubfolders() {
+        chooseShelf(null)
+        if (importing == null) byFolder = true
+    }
+
     /**
      * Adds every ticked row, one at a time.
      *
      * Sequential on purpose: every commit serializes on the repository's index
      * lock anyway, and a conflict can only be put to the user one at a time.
      */
-    fun addSelected(folderName: String, onFinished: (added: Int, failed: Int) -> Unit) {
-        if (importing != null) return
+    fun addSelected(onFinished: (added: Int, failed: Int) -> Unit) {
+        if (importing != null || !shelfNameValid) return
         val targets = rows.filter { it.selected }
         if (targets.isEmpty()) return
 
-        // Shelves → the books that go on them, in the order they were added.
-        // Built during the batch because a shelf can only be made from the ids
-        // the repository handed back.
-        val shelved = LinkedHashMap<String, MutableList<String>>()
-        // Resolved once, before the first book: one shelf per subfolder, or the
-        // whole folder as one shelf. The two cannot both apply.
-        val plan = scanShelfPlan(
-            subfolders = subfolders,
-            subfolderShelves = subfolderShelves,
-            folderShelf = folderShelf,
-            folderName = folderName,
-        )
-
+        importing = ScanImportProgress(done = 0, total = targets.size)
         scope.launch {
             var added = 0
             var failed = 0
             try {
                 targets.forEachIndexed { index, row ->
                     importing = ScanImportProgress(done = index, total = targets.size)
-                    val outcome = runCatching {
-                        addOne(row, remaining = targets.size - index - 1)
-                    }
-                    when {
-                        outcome.isFailure -> {
-                            failed++
-                            update(row.id) { it.copy(state = ScanRowState.FAILED, selected = false) }
-                        }
-                        else -> outcome.getOrThrow()?.let { book ->
+                    try {
+                        if (addOne(row, remaining = targets.size - index - 1)) {
                             added++
-                            // Only books the user actually added, and only when
-                            // they left the shelf switch on.
-                            plan.shelfFor(row.folder)?.let { shelf ->
-                                shelved.getOrPut(shelf) { mutableListOf() } += book.id
-                            }
                             update(row.id) {
                                 it.copy(
                                     state = ScanRowState.IN_LIBRARY,
@@ -310,38 +259,48 @@ class ScanFolderState(
                                     selected = false,
                                 )
                             }
-                        } ?: update(row.id) { it.copy(selected = false) }
+                        } else {
+                            update(row.id) { it.copy(selected = false) }
+                        }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        failed++
+                        update(row.id) { it.copy(state = ScanRowState.FAILED, selected = false) }
                     }
                 }
-                // One shelf per folder, reusing one the user already has under
-                // that name rather than making a second with the same label.
-                shelved.forEach { (folder, ids) -> runCatching { shelve(folder, ids) } }
             } finally {
                 importing = null
                 conflicts.reset()
             }
             // After the finally, not inside it: a batch cancelled by the screen
             // closing should not try to report itself to a screen that is gone.
+            currentCoroutineContext().ensureActive()
             onFinished(added, failed)
         }
     }
 
-    /** Files the books under a shelf named after their folder, making it if needed. */
-    private suspend fun shelve(folder: String, bookIds: List<String>) {
-        val existing = repository.shelves.value.firstOrNull { it.name == folder }
-        if (existing == null) {
-            repository.createShelf(bookIds, name = folder)
-        } else {
-            repository.addToShelf(existing.id, bookIds)
-        }
-    }
-
-    /** The book that was added or replaced, or null when the user backed out. */
-    private suspend fun addOne(row: ScanRow, remaining: Int): Book? {
-        val staged = repository.stageImport(row.uri)
-        var committed = false
+    /** True when the book was imported or its existing record was placed on the shelf. */
+    private suspend fun addOne(row: ScanRow, remaining: Int): Boolean {
+        var stagedFile: StagedImport? = null
         try {
+            val staged = withContext(Dispatchers.IO) {
+                repository.stageImport(row.uri).also { stagedFile = it }
+            }
             val duplicate = staged.duplicateOf
+            val folder = row.folder.takeIf { byFolder && it.isNotBlank() }
+            val destination = if (folder != null) {
+                folderShelves[folder] ?: ImportShelfDestination.New(folder)
+            } else shelfDestination
+            fun rememberShelf(shelf: ImportShelfDestination.Existing) {
+                if (folder != null) folderShelves[folder] = shelf else shelfDestination = shelf
+            }
+            if (destination != null && duplicate?.match == DuplicateMatch.SAME_FILE) {
+                repository.putIdenticalImportOnShelf(staged, destination)?.let {
+                    rememberShelf(it)
+                    return true
+                }
+            }
             val mode = if (duplicate == null) {
                 ImportMode.New
             } else {
@@ -350,20 +309,24 @@ class ScanFolderState(
                     ConflictChoice.CLONE -> ImportMode.Clone
                     ConflictChoice.REPLACE -> ImportMode.Replace(duplicate.book.id)
                 }
-            } ?: return null
+            } ?: return false
 
-            val book = repository.commitImport(staged, mode)
-            committed = true
-            return book
+            if (destination == null) {
+                repository.commitImport(staged, mode)
+            } else {
+                rememberShelf(repository.commitImportToShelf(staged, mode, destination))
+            }
+            return true
         } finally {
             // Backing out of the screen mid-batch must not leave a book-sized
             // file in staging for the sweep to find half an hour later.
-            if (!committed) withContext(NonCancellable) { repository.discardImport(staged) }
+            stagedFile?.let { withContext(NonCancellable) { repository.discardImport(it) } }
         }
     }
 
     /** Called when the screen goes away: the cached cover art has no other owner. */
     fun dispose() {
+        scope.cancel()
         conflicts.reset()
         coverDir.deleteRecursively()
     }

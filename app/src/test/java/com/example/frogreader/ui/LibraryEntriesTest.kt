@@ -1,6 +1,5 @@
 package com.example.frogreader.ui
 
-import com.example.frogreader.data.LibrarySortMode
 import com.example.frogreader.data.model.Book
 import com.example.frogreader.data.model.BookFormat
 import com.example.frogreader.data.model.Shelf
@@ -8,23 +7,43 @@ import com.example.frogreader.data.model.ShelfSortMode
 import com.example.frogreader.data.model.sortTs
 import com.example.frogreader.ui.library.LibraryEntry
 import com.example.frogreader.ui.library.buildEntries
+import com.example.frogreader.ui.library.sortShelfBooks
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Locale
 
 /** The grid stream: shelves take their target's slot, and no book ever vanishes. */
 class LibraryEntriesTest {
 
-    private fun book(id: String, addedAt: Long, sourceName: String? = null) = Book(
+    private fun book(id: String, addedAt: Long) = Book(
         id = id,
         title = "Title $id",
         format = BookFormat.EPUB,
         fileName = "$id.epub",
-        sourceName = sourceName,
         addedAtMillis = addedAt,
     )
 
     private fun sorted(books: List<Book>) = books.sortedByDescending { it.sortTs }
+
+    @Test
+    fun testShelfBookSortModes() {
+        val alpha = book("alpha", 10).copy(title = "alpha", author = "Zane", lastOpenedAtMillis = 100)
+        val sameTitle = book("same", 20).copy(title = "Alpha", author = "Zane", lastOpenedAtMillis = 100)
+        val beta = book("beta", 30).copy(title = "Beta", author = "   ")
+        val cyrillic = listOf(
+            book("ya", 50).copy(title = "Яблуко"),
+            book("a", 40).copy(title = "Абетка", author = ""),
+        )
+        val books = listOf(beta, sameTitle, alpha) + cyrillic
+
+        fun ordered(mode: ShelfSortMode) = sortShelfBooks(books, mode, Locale.ENGLISH).map { it.id }
+
+        assertEquals(listOf("same", "alpha", "beta", "ya", "a"), ordered(ShelfSortMode.LAST_READ))
+        assertEquals(listOf("ya", "a", "beta", "same", "alpha"), ordered(ShelfSortMode.DATE_ADDED))
+        assertEquals(listOf("same", "alpha", "beta", "a", "ya"), ordered(ShelfSortMode.TITLE))
+        assertEquals(listOf("beta", "same", "alpha", "a", "ya"), ordered(ShelfSortMode.AUTHOR))
+    }
 
     @Test
     fun testBooksOnlyKeepRepositoryOrder() {
@@ -119,66 +138,5 @@ class LibraryEntriesTest {
         assertEquals(9, seen.size)
         assertEquals(9, seen.toSet().size)
         assertTrue(seen.containsAll(books.map { it.id }))
-    }
-    @Test
-    fun testShelfKeepsItsOwnOrderUnlessTheShelfAsksForNames() {
-        // The stored order is a working order: the member opened last sits first.
-        val books = listOf(book("c", 300, "03 Third.epub"), book("a", 100, "01 First.epub"),
-            book("b", 200, "02 Second.epub"))
-        val shelf = Shelf(
-            id = "s1",
-            bookIds = listOf("c", "a", "b"),
-            createdAtMillis = 5,
-            sortMode = ShelfSortMode.RECENT,
-        )
-
-        val entry = buildEntries(books, listOf(shelf)).filterIsInstance<LibraryEntry.ShelfEntry>().single()
-
-        assertEquals(listOf("c", "a", "b"), entry.books.map { it.id })
-    }
-
-    @Test
-    fun `legacy defaults inherit file name order and explicit recency overrides it`() {
-        val books = listOf(book("recent", 200, "10.epub"), book("first", 100, "02.epub"))
-        val shelf = Shelf(id = "s1", bookIds = books.map { it.id }, createdAtMillis = 5, sortMode = ShelfSortMode.RECENT)
-
-        val inherited = buildEntries(books, listOf(shelf), LibrarySortMode.FILENAME).single() as LibraryEntry.ShelfEntry
-        val overridden = buildEntries(books, listOf(shelf.copy(sortModeExplicit = true)), LibrarySortMode.FILENAME)
-            .single() as LibraryEntry.ShelfEntry
-
-        assertEquals(listOf("first", "recent"), inherited.books.map { it.id })
-        assertEquals(listOf("recent", "first"), overridden.books.map { it.id })
-    }
-
-    @Test
-    fun testShelfCanBeOrderedByItsBooksFileNames() {
-        val books = listOf(book("c", 300, "10 Tenth.epub"), book("a", 100, "02 Second.epub"),
-            book("b", 200, "01 First.epub"))
-        val shelf = Shelf(
-            id = "s1",
-            bookIds = listOf("c", "a", "b"),
-            createdAtMillis = 5,
-            sortMode = ShelfSortMode.FILENAME,
-        )
-
-        val entry = buildEntries(books, listOf(shelf)).filterIsInstance<LibraryEntry.ShelfEntry>().single()
-
-        // 01 < 02 < 10 — numbers compare as numbers, not as text.
-        assertEquals(listOf("b", "a", "c"), entry.books.map { it.id })
-    }
-
-    @Test
-    fun testBooksWithoutAFileNameSortByNameTitle() {
-        val books = listOf(book("b", 200), book("a", 100))
-        val shelf = Shelf(
-            id = "s1",
-            bookIds = listOf("b", "a"),
-            createdAtMillis = 5,
-            sortMode = ShelfSortMode.FILENAME,
-        )
-
-        val entry = buildEntries(books, listOf(shelf)).filterIsInstance<LibraryEntry.ShelfEntry>().single()
-
-        assertEquals(listOf("a", "b"), entry.books.map { it.id })
     }
 }

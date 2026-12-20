@@ -244,3 +244,27 @@ private fun readerContentsPreviewBook(): ReaderState.Ready {
         },
     )
 }
+
+@Preview(name = "书签连体卡片", widthDp = 340, heightDp = 440)
+@Composable
+private fun ReaderBookmarkCardsPreview() {
+    val ready = readerContentsPreviewBook()
+    val bookmarks = List(3) { i ->
+        com.example.frogreader.data.model.Bookmark("$i", i, i, "沿着林间的小路走到尽头，就能看见湖面。", 0L)
+    }
+    FrogReaderTheme(AppTheme.WHITE) {
+        BookmarksTab(ready, ready.book.copy(bookmarks = bookmarks), false, {}, {}, {})
+    }
+}
+
+@Preview(name = "摘录连体卡片", widthDp = 320, heightDp = 580, fontScale = 1.3f)
+@Composable
+private fun ReaderQuoteCardsPreview() {
+    val ready = readerContentsPreviewBook()
+    val quotes = List(3) { i ->
+        com.example.frogreader.data.model.Quote("$i", "风吹过湖面，芦苇轻轻摆动。", i, 0L)
+    }
+    FrogReaderTheme(AppTheme.SEPIA) {
+        QuotesTab(ready, ready.book.copy(quotes = quotes), {}, {}, {})
+    }
+}

@@ -1,3 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="settings_reader_collapsed_handle">在收起菜单中显示把手</string>
     <string name="settings_reader_collapsed_handle_subtitle">阅读菜单已打开但面板收起时，保留三条横线把手</string>

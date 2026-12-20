@@ -6,127 +6,231 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.frogreader.FrogReaderApp
-import com.example.frogreader.data.BookRepository
-import com.example.frogreader.data.model.BookStorage
-import com.example.frogreader.data.model.CacheStorage
+import com.example.frogreader.data.StorageClearResult
+import com.example.frogreader.data.StorageOptimizationResult
+import com.example.frogreader.data.StorageRepository
+import com.example.frogreader.data.StorageSnapshot
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 
 /**
- * Drives the storage screen: what the books cost, what the caches cost, and the
- * two actions that remove them.
- *
- * Sizes are measured on every visit rather than remembered. The point of the
- * screen is that the numbers are real — extracting images or opening a book
- * changes them, and a stale figure would make "clear caches" look ineffective.
+ * Thin operational seam so [StorageViewModel] can be tested deterministically
+ * without touching disk or Room while production wires [StorageRepository].
  */
-class StorageViewModel(
-    private val repository: BookRepository,
+internal interface StorageOperations {
+    suspend fun measure(): StorageSnapshot
+    suspend fun clearReaderCache(): StorageClearResult
+    suspend fun optimizeExistingLibrary(
+        onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
+    ): StorageOptimizationResult
+}
+
+private class RepositoryStorageOperations(
+    private val repository: StorageRepository,
+) : StorageOperations {
+    override suspend fun measure(): StorageSnapshot = repository.measure()
+
+    override suspend fun clearReaderCache(): StorageClearResult = repository.clearReaderCache()
+
+    override suspend fun optimizeExistingLibrary(
+        onProgress: (done: Int, total: Int) -> Unit,
+    ): StorageOptimizationResult = repository.optimizeExistingLibrary(onProgress)
+}
+
+sealed interface StorageOperation {
+    data object Idle : StorageOperation
+    data object ClearingCache : StorageOperation
+    data class Optimizing(val done: Int, val total: Int) : StorageOperation
+}
+
+data class StorageUiState(
+    val snapshot: StorageSnapshot? = null,
+    val isMeasuring: Boolean = false,
+    val activeOperation: StorageOperation = StorageOperation.Idle,
+    val loadError: String? = null,
+) {
+    val isBusy: Boolean
+        get() = activeOperation != StorageOperation.Idle
+}
+
+enum class StorageFailureAction {
+    CLEAR_CACHE,
+    OPTIMIZE,
+}
+
+sealed interface StorageEvent {
+    data class CacheCleared(val freedBytes: Long) : StorageEvent
+    data class LibraryOptimized(
+        val fb2Compressed: Int,
+        val coversOptimized: Int,
+        val freedBytes: Long,
+    ) : StorageEvent
+    data class OperationFailed(
+        val action: StorageFailureAction,
+        val message: String,
+    ) : StorageEvent
+}
+
+/**
+ * Drives the Storage settings screen: measuring disk usage, clearing
+ * regenerable reader caches, and compacting legacy FB2/cover files with live
+ * progress and single-flight concurrency protection.
+ */
+class StorageViewModel internal constructor(
+    private val operations: StorageOperations,
 ) : ViewModel() {
 
-    data class State(
-        val loading: Boolean = true,
-        val books: List<BookStorage> = emptyList(),
-        val caches: CacheStorage = CacheStorage(),
-        val working: Boolean = false,
-    ) {
-        val bookBytes: Long get() = books.sumOf { it.bytes }
+    constructor(repository: StorageRepository) : this(RepositoryStorageOperations(repository))
 
-        val totalBytes: Long get() = bookBytes + caches.totalBytes
-    }
+    private val _uiState = MutableStateFlow(StorageUiState())
+    val uiState: StateFlow<StorageUiState> = _uiState.asStateFlow()
 
-    /** A one-off line for the snackbar, consumed by the page. */
-    sealed interface Message {
-        data class Deleted(val title: String) : Message
-        data class Cleared(val bytes: Long) : Message
-        data class Failed(val reason: String) : Message
-    }
+    private val _events = Channel<StorageEvent>(Channel.BUFFERED)
+    val events: Flow<StorageEvent> = _events.receiveAsFlow()
 
-    private val _state = MutableStateFlow(State())
-    val state: StateFlow<State> = _state.asStateFlow()
-
-    private val _message = MutableStateFlow<Message?>(null)
-    val message: StateFlow<Message?> = _message.asStateFlow()
-
-    init {
-        // A StateFlow emits its current value immediately, so this is also the
-        // first load; later library changes (import, restore, delete) arrive here.
-        viewModelScope.launch { repository.books.collect { reload() } }
-    }
-
-    fun refresh() {
-        viewModelScope.launch { reload() }
-    }
-
-    private suspend fun reload() {
-        try {
-            val books = repository.bookStorage()
-            val caches = repository.readerCacheSizes()
-            _state.value = _state.value.copy(loading = false, books = books, caches = caches)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: Exception) {
-            _state.value = _state.value.copy(loading = false)
-            _message.value = Message.Failed(error.message.orEmpty())
-        }
-    }
+    private val operationMutex = Mutex()
+    private var measureJob: Job? = null
+    private var snapshotGeneration = 0L
 
     /**
-     * Removes the book, its source file and the derived caches with it.
-     *
-     * Suspending so the caller can let the row finish collapsing first: the page
-     * owns that animation, and a row deleted out from under it would vanish
-     * instead of leaving.
+     * Measures current storage usage unless a mutation is already in progress
+     * or a measurement is already running.
      */
-    suspend fun deleteBook(book: BookStorage) {
-        if (_state.value.working) return
-        _state.value = _state.value.copy(working = true)
-        try {
-            repository.deleteBook(book.id)
-            _state.value = _state.value.copy(
-                working = false,
-                books = _state.value.books.filterNot { it.id == book.id },
-                caches = repository.readerCacheSizes(),
-            )
-            _message.value = Message.Deleted(book.title)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: Exception) {
-            _state.value = _state.value.copy(working = false)
-            _message.value = Message.Failed(error.message.orEmpty())
+    fun refresh() {
+        if (operationMutex.isLocked || measureJob?.isActive == true) return
+        val generation = ++snapshotGeneration
+        measureJob = viewModelScope.launch {
+            _uiState.update { it.copy(isMeasuring = true, loadError = null) }
+            try {
+                val measured = operations.measure()
+                if (generation == snapshotGeneration) {
+                    _uiState.update {
+                        it.copy(
+                            snapshot = measured,
+                            isMeasuring = false,
+                            loadError = null,
+                        )
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                if (generation == snapshotGeneration) {
+                    _uiState.update { it.copy(isMeasuring = false) }
+                }
+                throw cancelled
+            } catch (error: Exception) {
+                if (generation == snapshotGeneration) {
+                    _uiState.update {
+                        it.copy(
+                            isMeasuring = false,
+                            loadError = error.readable(),
+                        )
+                    }
+                }
+            } finally {
+                if (generation == snapshotGeneration) {
+                    measureJob = null
+                }
+            }
         }
     }
 
-    suspend fun clearCaches() {
-        if (_state.value.working) return
-        _state.value = _state.value.copy(working = true)
-        try {
-            val freed = repository.clearReaderCaches()
-            _state.value = _state.value.copy(
-                working = false,
-                caches = repository.readerCacheSizes(),
-            )
-            _message.value = Message.Cleared(freed)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: Exception) {
-            _state.value = _state.value.copy(working = false)
-            _message.value = Message.Failed(error.message.orEmpty())
+    /** Losslessly clears regenerable reader caches and emits a summary snackbar event. */
+    fun clearReaderCache() {
+        launchExclusiveOperation(
+            initialOperation = StorageOperation.ClearingCache,
+            failureAction = StorageFailureAction.CLEAR_CACHE,
+        ) {
+            val result = operations.clearReaderCache()
+            _uiState.update {
+                it.copy(
+                    snapshot = result.snapshot,
+                    loadError = null,
+                )
+            }
+            _events.trySend(StorageEvent.CacheCleared(result.freedBytes))
         }
     }
 
-    fun consumeMessage() {
-        _message.value = null
+    /** Compacts uncompressed FB2 files and oversized covers with live progress. */
+    fun optimizeExistingLibrary() {
+        val expectedTotal = _uiState.value.snapshot?.optimization?.totalItems ?: 0
+        launchExclusiveOperation(
+            initialOperation = StorageOperation.Optimizing(done = 0, total = expectedTotal),
+            failureAction = StorageFailureAction.OPTIMIZE,
+        ) {
+            val result = operations.optimizeExistingLibrary { done, total ->
+                _uiState.update { current ->
+                    if (current.activeOperation is StorageOperation.Optimizing) {
+                        current.copy(activeOperation = StorageOperation.Optimizing(done = done, total = total))
+                    } else {
+                        current
+                    }
+                }
+            }
+            _uiState.update {
+                it.copy(
+                    snapshot = result.snapshot,
+                    loadError = null,
+                )
+            }
+            _events.trySend(
+                StorageEvent.LibraryOptimized(
+                    fb2Compressed = result.fb2Compressed,
+                    coversOptimized = result.coversOptimized,
+                    freedBytes = result.freedBytes,
+                ),
+            )
+        }
     }
+
+    private fun launchExclusiveOperation(
+        initialOperation: StorageOperation,
+        failureAction: StorageFailureAction,
+        block: suspend () -> Unit,
+    ) {
+        if (!operationMutex.tryLock()) return
+        // Supersede any in-flight measurement so stale disk reads cannot overwrite
+        // the fresh post-operation snapshot.
+        snapshotGeneration++
+        measureJob?.cancel()
+        measureJob = null
+        _uiState.update {
+            it.copy(
+                isMeasuring = false,
+                activeOperation = initialOperation,
+            )
+        }
+        viewModelScope.launch {
+            try {
+                block()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                _events.trySend(StorageEvent.OperationFailed(failureAction, error.readable()))
+            } finally {
+                _uiState.update { it.copy(activeOperation = StorageOperation.Idle) }
+                operationMutex.unlock()
+            }
+        }
+    }
+
+    private fun Throwable.readable(): String =
+        message?.takeIf { it.isNotBlank() } ?: (this::class.simpleName ?: "unknown error")
 
     companion object {
         val Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as FrogReaderApp
-                StorageViewModel(app.bookRepository)
+                StorageViewModel(StorageRepository(app, app.bookRepository))
             }
         }
     }

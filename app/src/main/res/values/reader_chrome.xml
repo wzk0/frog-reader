@@ -13,7 +13,8 @@
         <item quantity="other">还剩 %1$d 章</item>
     </plurals>
     <string name="reader_last_chapter">最后一章</string>
-    <string name="reader_chapter_percent_remaining">本章还剩 %1$d%%</string>
     <string name="reader_book_page_position">%1$d/%2$d</string>
     <string name="reader_book_percent_position">%1$d%%</string>
+    <string name="reader_chrome_layout">布局</string>
+    <string name="reader_book_estimated_percent_position">约 %1$d%%</string>
 </resources>

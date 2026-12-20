@@ -1,5 +1,6 @@
 package com.example.frogreader.reader
 
+import com.example.frogreader.ui.reader.readerPositionFraction
 import com.example.frogreader.ui.reader.ReaderProgressChapters
 import com.example.frogreader.ui.reader.ReaderProgressLayout
 import com.example.frogreader.ui.reader.ReaderProgressTransition
@@ -12,6 +13,27 @@ import org.junit.Assert.assertSame
 import org.junit.Test
 
 class ReaderProgressGeometryTest {
+    @Test
+    fun `library follows the chapter boundaries of the whole book not the loaded window`() {
+        val chapters = ReaderProgressChapters(listOf(0f, 0.2f, 0.6f))
+        val position = readerPositionFraction(30f, 101)
+        assertEquals(0.30f, position, 0.00001f)
+        assertEquals(0.25f, chapters.localFraction(position), 0.00001f)
+        assertEquals(0.75f, chapters.localFraction(readerPositionFraction(50f, 101)), 0.00001f)
+        assertEquals(0f, chapters.localFraction(readerPositionFraction(60f, 101)), 0.00001f)
+        assertEquals(1f, chapters.localFraction(readerPositionFraction(100f, 101)), 0.00001f)
+    }
+
+    @Test
+    fun `turning inside one paragraph advances both progress values`() {
+        val chapters = ReaderProgressChapters(listOf(0f, 0.2f, 0.4f))
+        val start = readerPositionFraction(2f, 11)
+        val next = readerPositionFraction(2.5f, 11)
+        assertTrue(next > start)
+        assertEquals(0.25f, chapters.localFraction(next), 0.00001f)
+        assertEquals(1f, ReaderProgressChapters(listOf(1f)).localFraction(1f), 0f)
+    }
+
     @Test
     fun `two page interlude keeps its true span between two long chapters`() {
         val chapters = ReaderProgressChapters(listOf(0f, 100f / 202, 102f / 202))
@@ -69,6 +91,28 @@ class ReaderProgressGeometryTest {
             }
             assertEquals(0.34f, layout.bookFraction(0.337f), 0.00001f)
             assertEquals(4, layout.chapters.indexAt(1f))
+        }
+    }
+
+    @Test
+    fun `style morph moves chapter bounds and cursor on the same seek scale`() {
+        val stops = listOf(0.15f, 0.45f, 0.8f)
+        val bookmark = 0.27f
+        val classic = ReaderProgressLayout(stops, 332f, forceContinuous = true)
+        val floating = ReaderProgressLayout(stops, 300f).restingFocused(bookmark)
+        assertSame(classic, floating.morphFromContinuous(classic, 0f))
+        assertSame(floating, floating.morphFromContinuous(classic, 1f))
+
+        for (progress in listOf(0.01f, 0.25f, 0.5f, 0.75f, 0.99f)) {
+            val layout = floating.morphFromContinuous(classic, progress)
+            assertEquals(floating.detail * progress, layout.detail, 0.00001f)
+            for (index in classic.boundaries.indices) {
+                val start = classic.boundaries[index]
+                assertEquals(start + (floating.boundaries[index] - start) * progress, layout.boundaries[index], 0.00001f)
+            }
+            val expectedCursor = bookmark + (floating.trackFraction(bookmark) - bookmark) * progress
+            assertEquals(expectedCursor, layout.trackFraction(bookmark), 0.00001f)
+            assertEquals(bookmark, layout.bookFraction(layout.trackFraction(bookmark)), 0.00001f)
         }
     }
 

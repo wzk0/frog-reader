@@ -3,6 +3,7 @@ package com.example.frogreader.ui.library
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -25,14 +26,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,10 +41,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -84,7 +90,9 @@ internal fun FrogHeaderContent(
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
     searchEnabled: Boolean = true,
+    onSearchClick: (() -> Unit)? = null,
     controlColor: Color? = null,
+    settingsHasBadge: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
@@ -103,6 +111,8 @@ internal fun FrogHeaderContent(
                 onQueryChange = onQueryChange,
                 hint = searchHint,
                 enabled = searchEnabled,
+                onClick = onSearchClick,
+                containerColor = controlColor,
                 modifier = Modifier.weight(1f),
             )
             GlassIconButton(
@@ -110,6 +120,7 @@ internal fun FrogHeaderContent(
                 contentDescription = stringResource(R.string.settings_title),
                 onClick = onOpenSettings,
                 containerColor = controlColor,
+                hasBadge = settingsHasBadge,
             )
         }
         content()
@@ -132,7 +143,7 @@ internal fun MorphingButton(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val corner by animateFloatAsState(
+    val corner = animateFloatAsState(
         targetValue = if (pressed) 10f else 20f,
         animationSpec = spring(
             stiffness = Spring.StiffnessMediumLow,
@@ -143,7 +154,10 @@ internal fun MorphingButton(
 
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(corner.dp))
+            .graphicsLayer {
+                shape = RoundedCornerShape(corner.value.coerceAtLeast(0f).dp)
+                clip = true
+            }
             .background(color)
             .clickable(
                 interactionSource = interaction,
@@ -155,6 +169,13 @@ internal fun MorphingButton(
     ) { content() }
 }
 
+/**
+ * The rounded glass search pill from the library header.
+ *
+ * Deliberately not an OutlinedTextField: nothing else in this app has a hairline
+ * box drawn around it, and one appearing on a single screen reads as a control
+ * borrowed from a different program.
+ */
 @Composable
 internal fun FrogSearchField(
     query: String,
@@ -162,24 +183,73 @@ internal fun FrogSearchField(
     hint: String,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    onClick: (() -> Unit)? = null,
+    containerColor: Color? = null,
 ) {
-    OutlinedTextField(
-        value = query,
-        onValueChange = onQueryChange,
-        modifier = modifier,
-        enabled = enabled,
-        singleLine = true,
-        shape = RoundedCornerShape(28.dp),
-        placeholder = { Text(hint, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-        trailingIcon = if (enabled && query.isNotEmpty()) {
-            {
-                IconButton(onClick = { onQueryChange("") }) {
-                    Icon(Icons.Rounded.Close, stringResource(R.string.library_search_clear))
-                }
+    val frog = LocalFrogColors.current
+
+    val interactionModifier = when {
+        enabled -> Modifier
+        onClick != null -> Modifier.clickable(
+            role = androidx.compose.ui.semantics.Role.Button,
+            onClick = onClick,
+        )
+        else -> Modifier.semantics(mergeDescendants = true) { disabled() }
+    }
+
+    Row(
+        modifier = modifier
+            .height(44.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .background(containerColor ?: frog.glass)
+            .then(interactionModifier)
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(9.dp),
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Search,
+            contentDescription = null,
+            tint = frog.ink2,
+            modifier = Modifier.size(19.dp),
+        )
+        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            if (query.isEmpty()) {
+                Text(
+                    text = hint,
+                    fontSize = 14.sp,
+                    lineHeight = 18.sp,
+                    fontWeight = FontWeight.Normal,
+                    color = frog.ink2,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
-        } else null,
-    )
+            if (enabled) BasicTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                singleLine = true,
+                textStyle = TextStyle(
+                    fontSize = 14.sp,
+                    lineHeight = 18.sp,
+                    fontWeight = FontWeight.Normal,
+                    color = frog.ink,
+                ),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        if (enabled && query.isNotEmpty()) {
+            Icon(
+                imageVector = Icons.Rounded.Close,
+                contentDescription = stringResource(R.string.library_search_clear),
+                tint = frog.ink2,
+                modifier = Modifier
+                    .size(19.dp)
+                    .clickable { onQueryChange("") },
+            )
+        }
+    }
 }
 
 /** The circular chrome button the library uses for settings and close. */
@@ -190,22 +260,65 @@ internal fun GlassIconButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     containerColor: Color? = null,
+    hasBadge: Boolean = false,
 ) {
     val frog = LocalFrogColors.current
+    val badgeColor = MaterialTheme.colorScheme.primary
+    val badgeState = if (hasBadge) stringResource(R.string.updates_available) else null
     Box(
         modifier = modifier
             .size(42.dp)
             .clip(CircleShape)
             .background(containerColor ?: frog.glass)
-            .clickable(onClick = onClick),
+            .clickable(onClick = onClick)
+            .then(
+                if (badgeState != null) {
+                    Modifier.semantics(mergeDescendants = true) {
+                        stateDescription = badgeState
+                    }
+                } else {
+                    Modifier
+                },
+            ),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = frog.ink2,
-            modifier = Modifier.size(21.dp),
-        )
+        Box(
+            modifier = Modifier
+                .size(27.dp)
+                .then(
+                    if (hasBadge) {
+                        Modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                    } else {
+                        Modifier
+                    },
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = frog.ink2,
+                modifier = Modifier.size(21.dp),
+            )
+            if (hasBadge) {
+                Canvas(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .size(11.5.dp),
+                ) {
+                    // Punch a 1.5dp ring through the icon glyph so the button surface shows around the dot.
+                    drawCircle(
+                        color = Color.Transparent,
+                        radius = size.minDimension / 2f,
+                        blendMode = BlendMode.Clear,
+                    )
+                    drawCircle(
+                        color = badgeColor,
+                        radius = 4.25.dp.toPx(),
+                    )
+                }
+            }
+        }
     }
 }
 

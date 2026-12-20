@@ -5,10 +5,13 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 enum class BookFormat {
-    EPUB, FB2, MOBI, TXT, MD;
+    EPUB, FB2, MOBI, TXT, MD, PDF;
 
     /** Plain text formats have no standard embedded book-metadata container. */
-    val supportsMetadataEditing: Boolean get() = this != TXT && this != MD
+    val supportsMetadataEditing: Boolean get() = this != TXT && this != MD && this != PDF
+
+    /** PDF descriptions/covers are library fields; personal annotations update a private PDF copy. */
+    val supportsLibraryMetadataEditing: Boolean get() = this == PDF || supportsMetadataEditing
 }
 
 /** Where the user stopped reading, plus an overall 0..1 fraction for the library card. */
@@ -36,6 +39,9 @@ data class ReadingProgress(
     val pagesLeftInChapter: Int = -1,
     /** Pages in the whole book at the last pagination; 0 = unknown. */
     val totalPages: Int = 0,
+    /** Typed coordinates; absent on legacy reflowable records. */
+    val documentLocation: DocumentLocation? = null,
+    val chapterFraction: Float? = null,
 )
 
 /**
@@ -72,6 +78,7 @@ data class Bookmark(
     /** Set by the repository when the bookmark is stored; empty in transit. */
     val bookId: String = "",
     override val updatedAtMillis: Long = 0L,
+    val documentLocation: DocumentLocation? = null,
 ) : Timestamped<Bookmark> {
     override fun withUpdatedAt(millis: Long) = copy(updatedAtMillis = millis)
 }
@@ -106,6 +113,9 @@ data class Quote(
     override val updatedAtMillis: Long = 0L,
     /** Saved independently for overlapping quotes; older records keep their default color. */
     val color: QuoteColor = QuoteColor.DEFAULT,
+    val documentLocation: DocumentLocation? = null,
+    /** PDF-space rectangles for overlays/navigation and portable PDF highlight annotations. */
+    val pdfSelection: List<PdfTextBounds> = emptyList(),
 ) : Timestamped<Quote> {
     override fun withUpdatedAt(millis: Long) = copy(updatedAtMillis = millis)
 }
@@ -221,6 +231,12 @@ data class Book(
     val translators: List<String> = emptyList(),
     val description: String? = null,
     val language: String? = null,
+    /** False after the user removes or supplies PDF cover art. */
+    val generatePdfCover: Boolean = true,
+    /** Other embedded document properties, retained verbatim for the details screen. */
+    val additionalMetadata: Map<String, String> = emptyMap(),
+    /** Signature of the personal annotations embedded in the current private PDF generation. */
+    val pdfAnnotationFingerprint: String? = null,
 ) {
     /** Completion is explicit; a saved page position alone is not a finished reading. */
     val hasFinishedReading: Boolean get() = status == ReadingStatus.FINISHED || finishedAtMillis != null
@@ -239,17 +255,7 @@ data class Book(
 
 /** How the books inside one shelf are ordered. */
 @Serializable
-enum class ShelfSortMode {
-    FOLLOW_LIBRARY,
-
-    /** The order the shelf keeps: newest addition first, opened member to the front. */
-    RECENT,
-
-    /** By the name the book has in the user's own folder, A→Z. */
-    FILENAME,
-
-    FOLDER,
-}
+enum class ShelfSortMode { FOLLOW_LIBRARY, FILENAME, FOLDER, LAST_READ, TITLE, AUTHOR, DATE_ADDED }
 
 /**
  * A named group of books that lives in the same grid as the books themselves.
@@ -279,8 +285,7 @@ data class Shelf(
      */
     val sortKey: Long = 0L,
     override val updatedAtMillis: Long = 0L,
-    /** Older files wrote RECENT by default, so only newer choices can distinguish an override. */
-    val sortModeExplicit: Boolean = false,
+
 ) : Timestamped<Shelf> {
     override fun withUpdatedAt(millis: Long) = copy(updatedAtMillis = millis)
 }

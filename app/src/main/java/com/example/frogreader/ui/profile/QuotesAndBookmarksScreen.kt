@@ -1,22 +1,23 @@
 package com.example.frogreader.ui.profile
 
-import com.example.frogreader.ui.components.FrogTextFieldShape
-import com.example.frogreader.ui.components.rememberPredictiveBackMotion
-import com.example.frogreader.ui.components.SpaceAfterHeading
-import com.example.frogreader.ui.components.cardSurface
-import com.example.frogreader.ui.components.connectedCardShape
+import com.example.frogreader.ui.components.FlatDropdownMenu
+import com.example.frogreader.ui.components.FlatMenuItem
 import com.example.frogreader.ui.components.ConnectedCardGap
+import com.example.frogreader.ui.components.connectedCardShape
+import com.example.frogreader.ui.components.cardSurface
+import com.example.frogreader.ui.components.FrogTextFieldShape
 import com.example.frogreader.ui.components.FrogSnackbarHost
-import com.example.frogreader.ui.components.FrogSegmentedControl
 import android.content.Intent
-import android.net.Uri
-import androidx.navigation.NavType
-import androidx.navigation.compose.composable
-import androidx.navigation.compose.currentBackStackEntryAsState
-import androidx.navigation.compose.rememberNavController
-import androidx.navigation.navArgument
-import com.example.frogreader.ui.components.AppSubpageNavHost
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -32,7 +33,6 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
-import com.example.frogreader.ui.components.FlatDropdownMenu as DropdownMenu
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -60,9 +60,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.frogreader.R
 import com.example.frogreader.data.model.Book
+import com.example.frogreader.data.model.BookFormat
 import com.example.frogreader.data.model.Bookmark
+import com.example.frogreader.data.model.DocumentLocation
 import com.example.frogreader.data.model.Quote
 import com.example.frogreader.ui.library.BookCover
+import com.example.frogreader.ui.reader.bookmarkDocumentLocation
+import com.example.frogreader.ui.reader.quoteDocumentLocation
 import com.example.frogreader.ui.theme.floatingSurface
 import com.example.frogreader.ui.theme.quoteInk
 import java.io.File
@@ -78,6 +82,12 @@ fun QuotesAndBookmarksScreen(
 ) {
     val model: QuotesAndBookmarksViewModel = viewModel(factory = QuotesAndBookmarksViewModel.Factory)
     val books by model.books.collectAsStateWithLifecycle()
+    val collectionState by model.collectionState.collectAsStateWithLifecycle()
+    val annotationsState by model.annotationsState.collectAsStateWithLifecycle()
+    val selectedBookId by model.selectedBookId.collectAsStateWithLifecycle()
+    val libraryQuery by model.libraryQuery.collectAsStateWithLifecycle()
+    val bookQuery by model.bookQuery.collectAsStateWithLifecycle()
+    val newestFirst by model.newestFirst.collectAsStateWithLifecycle()
     val editor by model.editor.collectAsStateWithLifecycle()
     val busy by model.busy.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
@@ -104,13 +114,37 @@ fun QuotesAndBookmarksScreen(
         onEdit = model::edit, onThoughtChange = model::changeThought,
         onSaveThought = model::saveThought, onDiscardThought = model::discardThought,
         onDeleteQuote = model::deleteQuote, onDeleteBookmark = model::deleteBookmark,
+        uiBindings = QuotesAndBookmarksUiBindings(
+            collection = collectionState.books,
+            collectionReady = collectionState.ready,
+            selectedBookId = selectedBookId,
+            annotations = if (selectedBookId == null) null else annotationsState.annotations?.takeIf { it.book.id == selectedBookId },
+            libraryQuery = libraryQuery,
+            bookQuery = bookQuery,
+            newestFirst = newestFirst,
+            onSelectBook = model::selectBook,
+            onLibraryQueryChange = model::setLibraryQuery,
+            onBookQueryChange = model::setBookQuery,
+            onToggleNewestFirst = model::toggleNewestFirst,
+        ),
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-private const val SavedBooksRoute = "saved-books"
-private const val SavedBookArgument = "savedBookId"
+internal data class QuotesAndBookmarksUiBindings(
+    val collection: List<Book>,
+    val collectionReady: Boolean,
+    val selectedBookId: String?,
+    val annotations: BookQuotesAndBookmarks?,
+    val libraryQuery: String,
+    val bookQuery: String,
+    val newestFirst: Boolean,
+    val onSelectBook: (String?) -> Unit,
+    val onLibraryQueryChange: (String) -> Unit,
+    val onBookQueryChange: (String) -> Unit,
+    val onToggleNewestFirst: () -> Unit,
+)
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun QuotesAndBookmarksContent(
     books: List<Book>,
@@ -129,39 +163,57 @@ internal fun QuotesAndBookmarksContent(
     onDiscardThought: () -> Unit = {},
     onDeleteQuote: (Book, Quote) -> Unit = { _, _ -> },
     onDeleteBookmark: (Book, Bookmark) -> Unit = { _, _ -> },
+    uiBindings: QuotesAndBookmarksUiBindings? = null,
 ) {
-    val navController = rememberNavController()
-    val savedBookEntry by navController.currentBackStackEntryAsState()
-    val selectedBookId = savedBookEntry?.arguments?.getString(SavedBookArgument)
-    var initialBookOpened by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(initialBookId) {
-        if (initialBookId != null && !initialBookOpened) {
-            navController.navigate("$SavedBooksRoute/${Uri.encode(initialBookId)}")
-            initialBookOpened = true
-        }
-    }
-    var libraryQuery by rememberSaveable { mutableStateOf("") }
+    var localSelectedBookId by rememberSaveable { mutableStateOf(initialBookId) }
+    var localLibraryQuery by rememberSaveable { mutableStateOf("") }
     var librarySearchVisible by rememberSaveable { mutableStateOf(false) }
-    var bookQuery by rememberSaveable(selectedBookId) { mutableStateOf("") }
+    val selectedBookId = uiBindings?.selectedBookId ?: localSelectedBookId
+    var localBookQuery by rememberSaveable(selectedBookId) { mutableStateOf("") }
     var bookSearchVisible by rememberSaveable(selectedBookId) { mutableStateOf(false) }
-    var newestFirst by rememberSaveable { mutableStateOf(false) }
+    var localNewestFirst by rememberSaveable { mutableStateOf(false) }
     var leaveAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     var headerOffsetPx by rememberSaveable(selectedBookId) { mutableFloatStateOf(0f) }
     var headerHeightPx by remember(selectedBookId) { mutableIntStateOf(0) }
-    val selectedBook = books.firstOrNull { it.id == selectedBookId }
-    val query = if (selectedBook == null) libraryQuery else bookQuery
-    val searchVisible = if (selectedBook == null) librarySearchVisible else bookSearchVisible
+    val libraryQuery = uiBindings?.libraryQuery ?: localLibraryQuery
+    val bookQuery = uiBindings?.bookQuery ?: localBookQuery
+    val newestFirst = uiBindings?.newestFirst ?: localNewestFirst
+    val selectedBook = remember(books, selectedBookId) { books.firstOrNull { it.id == selectedBookId } }
+    val query = if (selectedBookId == null) libraryQuery else bookQuery
+    val searchVisible = if (selectedBookId == null) librarySearchVisible else bookSearchVisible
     val colors = MaterialTheme.colorScheme
-    val collection = remember(books, libraryQuery) { booksWithQuotesAndBookmarks(books, libraryQuery) }
+    val collectionReady = uiBindings?.collectionReady ?: true
+    val collection = uiBindings?.collection ?: remember(books, libraryQuery) { booksWithQuotesAndBookmarks(books, libraryQuery) }
+    val displayedAnnotations = uiBindings?.annotations ?: remember(selectedBook, bookQuery, newestFirst) {
+        selectedBook?.let { bookQuotesAndBookmarks(listOf(it), it.id, bookQuery, newestFirst) }
+    }
     val bookListState = rememberLazyListState()
-    val headerCollapsed = selectedBook != null && headerHeightPx > 0 && -headerOffsetPx > headerHeightPx * 0.65f
+    val headerCollapsed by remember(selectedBookId) {
+        derivedStateOf {
+            selectedBookId != null && headerHeightPx > 0 && -headerOffsetPx > headerHeightPx * 0.65f
+        }
+    }
 
+    fun selectBook(id: String?) {
+        if (uiBindings != null) uiBindings.onSelectBook(id)
+        else localSelectedBookId = id
+    }
     fun changeQuery(value: String) {
-        if (selectedBook == null) libraryQuery = value else bookQuery = value
+        if (selectedBookId == null) {
+            if (uiBindings != null) uiBindings.onLibraryQueryChange(value) else localLibraryQuery = value
+        } else {
+            if (uiBindings != null) uiBindings.onBookQueryChange(value) else localBookQuery = value
+        }
     }
     fun toggleSearch() {
-        if (selectedBook == null) { librarySearchVisible = !librarySearchVisible; libraryQuery = "" }
-        else { bookSearchVisible = !bookSearchVisible; bookQuery = ""; headerOffsetPx = 0f }
+        if (selectedBookId == null) {
+            librarySearchVisible = !librarySearchVisible
+            if (uiBindings != null) uiBindings.onLibraryQueryChange("") else localLibraryQuery = ""
+        } else {
+            bookSearchVisible = !bookSearchVisible
+            if (uiBindings != null) uiBindings.onBookQueryChange("") else localBookQuery = ""
+            headerOffsetPx = 0f
+        }
     }
 
     fun leaveEditor(action: () -> Unit) {
@@ -171,18 +223,14 @@ internal fun QuotesAndBookmarksContent(
     }
     val goBack: () -> Unit = {
         leaveEditor {
-            if (selectedBookId != null) navController.popBackStack()
+            if (selectedBookId != null) selectBook(null)
             else if (searchVisible) toggleSearch()
             else onBack()
         }
     }
-    val backMotion = rememberPredictiveBackMotion(
-        editor != null || (selectedBookId == null && searchVisible),
-        onBack = goBack,
-    )
+    BackHandler { goBack() }
 
     Scaffold(
-        modifier = backMotion,
         containerColor = colors.surface,
         snackbarHost = { FrogSnackbarHost(snackbar) },
         topBar = {
@@ -216,7 +264,7 @@ internal fun QuotesAndBookmarksContent(
                 OutlinedTextField(
                     value = query, onValueChange = { changeQuery(it) }, singleLine = true,
                     enabled = editor == null,
-                    placeholder = { Text(stringResource(if (selectedBook == null) R.string.quotes_bookmarks_search_hint else R.string.quotes_bookmarks_search_book_hint)) },
+                    placeholder = { Text(stringResource(if (selectedBookId == null) R.string.quotes_bookmarks_search_hint else R.string.quotes_bookmarks_search_book_hint)) },
                     leadingIcon = { Icon(Icons.Rounded.Search, null) },
                     trailingIcon = if (query.isNotEmpty()) {{
                         IconButton(onClick = { changeQuery("") }, enabled = editor == null) {
@@ -227,28 +275,52 @@ internal fun QuotesAndBookmarksContent(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 8.dp),
                 )
             }
-            val pageContent = rememberUpdatedState<@Composable (String?) -> Unit> { bookId ->
-                val book = books.firstOrNull { it.id == bookId }
-                if (book == null) {
-                    LazyColumn(
-                        state = bookListState, modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(16.dp, SpaceAfterHeading, 16.dp, 24.dp),
-                        verticalArrangement = Arrangement.spacedBy(ConnectedCardGap),
-                    ) {
-                        if (collection.isNotEmpty()) item("heading") {
-                            CollectionLabel(stringResource(R.string.quotes_bookmarks_books_label))
+            AnimatedContent(
+                targetState = displayedAnnotations,
+                contentKey = { it?.book?.id },
+                transitionSpec = {
+                    val forward = initialState == null && targetState != null
+                    val backward = initialState != null && targetState == null
+                    when {
+                        forward -> (slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) { it / 5 } +
+                            fadeIn(tween(240, easing = FastOutSlowInEasing)))
+                            .togetherWith(slideOutHorizontally(tween(220, easing = FastOutSlowInEasing)) { -it / 8 } +
+                                fadeOut(tween(180, easing = FastOutSlowInEasing)))
+                        backward -> (slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) { -it / 8 } +
+                            fadeIn(tween(220, easing = FastOutSlowInEasing)))
+                            .togetherWith(slideOutHorizontally(tween(220, easing = FastOutSlowInEasing)) { it / 5 } +
+                                fadeOut(tween(180, easing = FastOutSlowInEasing)))
+                        else -> fadeIn(tween(200, easing = FastOutSlowInEasing))
+                            .togetherWith(fadeOut(tween(160, easing = FastOutSlowInEasing)))
+                    }
+                },
+                label = "saved book",
+                modifier = Modifier.fillMaxWidth().weight(1f),
+            ) { annotations ->
+                if (annotations == null) {
+                    if (!collectionReady) {
+                        Box(Modifier.fillMaxSize()) {
+                            ProfileLoadingIndicator(Modifier.align(Alignment.Center))
                         }
-                        if (collection.isEmpty()) item("empty") {
-                            EmptyQuotesAndBookmarks(libraryQuery, R.string.quotes_bookmarks_empty_collection, R.string.quotes_bookmarks_empty_collection_hint)
-                        }
-                        itemsIndexed(collection, key = { _, item -> item.id }) { index, savedBook ->
-                            SavedBookCard(savedBook, coverOf, Modifier.animateItem(), connectedCardShape(index, collection.size)) { navController.navigate("$SavedBooksRoute/${Uri.encode(savedBook.id)}") { launchSingleTop = true } }
+                    } else {
+                        LazyColumn(
+                            state = bookListState, modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, 24.dp),
+                            verticalArrangement = Arrangement.spacedBy(ConnectedCardGap),
+                        ) {
+                            if (collection.isNotEmpty()) item("heading", contentType = "heading") {
+                                CollectionLabel(stringResource(R.string.quotes_bookmarks_books_label))
+                            }
+                            if (collection.isEmpty()) item("empty", contentType = "empty") {
+                                EmptyQuotesAndBookmarks(libraryQuery, R.string.quotes_bookmarks_empty_collection, R.string.quotes_bookmarks_empty_collection_hint)
+                            }
+                            itemsIndexed(collection, key = { _, it -> it.id }, contentType = { _, _ -> "saved_book" }) { index, savedBook ->
+                                SavedBookCard(connectedCardShape(index, collection.size), savedBook, coverOf) { selectBook(savedBook.id) }
+                            }
                         }
                     }
-                } else key(book.id) {
-                    val annotations = remember(book, bookQuery, newestFirst) {
-                        requireNotNull(bookQuotesAndBookmarks(listOf(book), book.id, bookQuery, newestFirst))
-                    }
+                } else key(annotations.book.id) {
+                    val book = annotations.book
                     val pager = rememberPagerState(initialPage = initialTab ?: if (book.quotes.isEmpty()) 1 else 0) { 2 }
                     val scope = rememberCoroutineScope()
                     val nestedScrollConnection = remember(book.id) {
@@ -286,7 +358,7 @@ internal fun QuotesAndBookmarksContent(
                                 },
                         ) {
                             BookQuotesAndBookmarksHeader(book, coverOf)
-                            QuotesAndBookmarksTabs(pager.currentPage, annotations.quoteCount, annotations.bookmarkCount) { index ->
+                            QuotesAndBookmarksTabs(pager, annotations.quoteCount, annotations.bookmarkCount) { index ->
                                 leaveEditor {
                                     headerOffsetPx = 0f
                                     scope.launch { pager.animateScrollToPage(index) }
@@ -302,15 +374,20 @@ internal fun QuotesAndBookmarksContent(
                                 contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 24.dp),
                                 verticalArrangement = Arrangement.spacedBy(ConnectedCardGap),
                             ) {
-                                if (book.fileName == null) item("missing") {
+                                if (book.fileName == null) item("missing", contentType = "missing_hint") {
                                     MissingBookHint { leaveEditor { onBookInfo(book.id) } }
                                 }
                                 if (page == 0) {
-                                    if (annotations.quotes.isNotEmpty()) item("sort") {
+                                    if (annotations.quotes.isNotEmpty()) item("sort", contentType = "sort_toggle") {
                                         CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
                                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                                                 TextButton(
-                                                    onClick = { leaveEditor { newestFirst = !newestFirst } },
+                                                    onClick = {
+                                                        leaveEditor {
+                                                            if (uiBindings != null) uiBindings.onToggleNewestFirst()
+                                                            else localNewestFirst = !localNewestFirst
+                                                        }
+                                                    },
                                                     modifier = Modifier.heightIn(min = 30.dp),
                                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                                                     colors = ButtonDefaults.textButtonColors(contentColor = colors.onSurfaceVariant),
@@ -325,11 +402,11 @@ internal fun QuotesAndBookmarksContent(
                                             }
                                         }
                                     }
-                                    if (annotations.quotes.isEmpty()) item("empty") {
+                                    if (annotations.quotes.isEmpty()) item("empty", contentType = "empty") {
                                         EmptyQuotesAndBookmarks(bookQuery, R.string.quotes_bookmarks_empty_book_quotes, R.string.quotes_bookmarks_empty_quotes_hint)
                                     }
-                                    itemsIndexed(annotations.quotes, key = { _, item -> "quote:${item.id}" }) { index, quote ->
-                                        QuoteCard(
+                                    itemsIndexed(annotations.quotes, key = { _, it -> "quote:${it.id}" }, contentType = { _, _ -> "quote" }) { index, quote ->
+                                        QuoteCard(connectedCardShape(index, annotations.quotes.size),
                                             book, quote, editor?.takeIf { it.bookId == book.id && it.quoteId == quote.id },
                                             busy = busy || editor?.saving == true,
                                             onEdit = { leaveEditor { onEdit(book, quote) } },
@@ -337,25 +414,21 @@ internal fun QuotesAndBookmarksContent(
                                             onCancel = { leaveEditor {} },
                                             onOpen = { leaveEditor { onOpenQuoteOrBookmark(book.id, quote.id, null) } },
                                             onDelete = { leaveEditor { onDeleteQuote(book, quote) } },
-                                            modifier = Modifier.animateItem(),
-                                            shape = connectedCardShape(index, annotations.quotes.size),
                                         )
                                     }
                                 } else {
-                                    if (annotations.bookmarks.isNotEmpty()) item("heading") {
+                                    if (annotations.bookmarks.isNotEmpty()) item("heading", contentType = "heading") {
                                         CollectionLabel(stringResource(R.string.quotes_bookmarks_newest_first))
                                     }
-                                    if (annotations.bookmarks.isEmpty()) item("empty") {
+                                    if (annotations.bookmarks.isEmpty()) item("empty", contentType = "empty") {
                                         EmptyQuotesAndBookmarks(bookQuery, R.string.quotes_bookmarks_empty_book_bookmarks, R.string.quotes_bookmarks_empty_bookmarks_hint)
                                     }
-                                    itemsIndexed(annotations.bookmarks, key = { _, item -> "bookmark:${item.bookmark.id}" }) { index, entry ->
-                                        BookmarkCard(
+                                    itemsIndexed(annotations.bookmarks, key = { _, it -> "bookmark:${it.bookmark.id}" }, contentType = { _, _ -> "bookmark" }) { index, entry ->
+                                        BookmarkCard(connectedCardShape(index, annotations.bookmarks.size),
                                             entry, busy,
                                             onOpen = { onOpenQuoteOrBookmark(book.id, null, entry.bookmark.id) },
                                             onBookInfo = { onBookInfo(book.id) },
                                             onDelete = { onDeleteBookmark(book, entry.bookmark) },
-                                            modifier = Modifier.animateItem(),
-                                            shape = connectedCardShape(index, annotations.bookmarks.size),
                                         )
                                     }
                                 }
@@ -363,17 +436,6 @@ internal fun QuotesAndBookmarksContent(
                         }
                     }
                 }
-            }
-            AppSubpageNavHost(
-                navController,
-                SavedBooksRoute,
-                Modifier.fillMaxWidth().weight(1f),
-            ) {
-                composable(SavedBooksRoute) { pageContent.value(null) }
-                composable(
-                    "$SavedBooksRoute/{$SavedBookArgument}",
-                    arguments = listOf(navArgument(SavedBookArgument) { type = NavType.StringType }),
-                ) { entry -> pageContent.value(entry.arguments?.getString(SavedBookArgument)) }
             }
 
         }
@@ -396,53 +458,40 @@ internal fun QuotesAndBookmarksContent(
 }
 
 @Composable
-private fun QuotesAndBookmarksTabs(selected: Int, quoteCount: Int, bookmarkCount: Int, onSelect: (Int) -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    val options = listOf(R.string.reader_quotes to quoteCount, R.string.reader_bookmarks to bookmarkCount)
-    FrogSegmentedControl(
-        count = options.size,
-        selectedIndex = selected,
+private fun QuotesAndBookmarksTabs(
+    pager: androidx.compose.foundation.pager.PagerState,
+    quoteCount: Int,
+    bookmarkCount: Int,
+    onSelect: (Int) -> Unit,
+) {
+    ProfilePagerTabs(
+        labels = listOf(stringResource(R.string.reader_quotes), stringResource(R.string.reader_bookmarks)),
+        counts = listOf(quoteCount, bookmarkCount),
+        pagerState = pager,
+        enabled = true,
+        modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 6.dp),
         onSelect = onSelect,
-        containerColor = colors.surfaceContainer,
-        indicatorColor = colors.primary,
-        contentColor = colors.onSurfaceVariant,
-        selectedContentColor = colors.onPrimary,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 6.dp),
-        containerRadius = 16.dp,
-        indicatorRadius = 13.dp,
-        minItemHeight = 40.dp,
-    ) { index, active, foreground ->
-        val (label, count) = options[index]
-        Text(
-            stringResource(R.string.quotes_bookmarks_tab_count, stringResource(label), count),
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-            maxLines = 2,
-            color = foreground,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-        )
-    }
+    )
 }
 
 @Composable
 private fun CollectionLabel(text: String) {
     Text(text, style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 2.dp, bottom = SpaceAfterHeading - ConnectedCardGap))
+        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 2.dp, bottom = 2.dp))
 }
 
 @Composable
 private fun AnnotationBookCover(book: Book, coverOf: (Book) -> File?, width: Dp = 42.dp, height: Dp = 60.dp) {
-    val file = remember(book.coverFileName) { coverOf(book) }
+    val file = remember(book.id, book.coverFileName) { coverOf(book) }
     Box(Modifier.size(width, height).clip(RoundedCornerShape(6.dp))) {
         BookCover(book, file, titleSize = 7.sp, padding = 5.dp)
     }
 }
 
 @Composable
-private fun SavedBookCard(book: Book, coverOf: (Book) -> File?, modifier: Modifier, shape: RoundedCornerShape, onClick: () -> Unit) {
+private fun SavedBookCard(shape: RoundedCornerShape, book: Book, coverOf: (Book) -> File?, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Card(onClick = onClick, modifier = modifier, shape = shape, colors = CardDefaults.cardColors(containerColor = colors.cardSurface)) {
+    Card(onClick = onClick, shape = shape, colors = CardDefaults.cardColors(containerColor = colors.cardSurface)) {
         Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             AnnotationBookCover(book, coverOf, width = 38.dp, height = 54.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -481,11 +530,10 @@ private fun BookQuotesAndBookmarksHeader(book: Book, coverOf: (Book) -> File?) {
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
-private fun QuoteCard(
+private fun QuoteCard(shape: RoundedCornerShape,
     book: Book, quote: Quote, editor: QuoteThoughtEditor?, busy: Boolean,
     onEdit: () -> Unit, onThoughtChange: (String) -> Unit, onSave: () -> Unit,
     onCancel: () -> Unit, onOpen: () -> Unit, onDelete: () -> Unit,
-    modifier: Modifier, shape: RoundedCornerShape,
 ) {
     val colors = MaterialTheme.colorScheme
     val clipboard = LocalClipboard.current
@@ -496,13 +544,14 @@ private fun QuoteCard(
     var showMenu by remember { mutableStateOf(false) }
     var shareFailed by remember { mutableStateOf(false) }
     val canToggleExpand = hasOverflow || expanded
+    val location = remember(book, quote) { quoteDocumentLocation(book, quote) }
     val attributedText = remember(quote.text, book.title, book.author) {
         formatQuoteForCopy(quote.text, book.title, book.author)
     }
     Card(
         shape = shape,
         colors = CardDefaults.cardColors(containerColor = colors.cardSurface),
-        modifier = modifier.clip(shape).clickable(
+        modifier = Modifier.clickable(
             enabled = canToggleExpand && editor == null,
             interactionSource = remember { MutableInteractionSource() },
             indication = null,
@@ -516,7 +565,7 @@ private fun QuoteCard(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.FormatQuote, null, Modifier.size(18.dp), tint = colors.quoteInk(quote.color))
                     Text(
-                        stringResource(R.string.reader_chapter_n, quote.chapterIndex + 1),
+                        savedPassageLocationLabel(book, location, quote.chapterIndex),
                         style = MaterialTheme.typography.labelMedium,
                         color = colors.onSurfaceVariant,
                         modifier = Modifier.weight(1f).padding(start = 6.dp),
@@ -538,11 +587,11 @@ private fun QuoteCard(
                     }
                     Box {
                         IconButton(onClick = { showMenu = true }, modifier = Modifier.size(30.dp)) {
-                            Icon(Icons.Rounded.MoreVert, stringResource(R.string.quotes_bookmarks_actions), Modifier.size(18.dp))
+                            Icon(Icons.Rounded.MoreVert, stringResource(R.string.quotes_bookmarks_actions), Modifier.size(20.dp))
                         }
-                        DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                            DropdownMenuItem(text = { Text(stringResource(R.string.selection_copy)) },
-                                leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) },
+                        FlatDropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }, containerColor = colors.floatingSurface) {
+                            FlatMenuItem(
+                                icon = Icons.Rounded.ContentCopy, label = stringResource(R.string.selection_copy),
                                 onClick = {
                                     scope.launch {
                                         clipboard.setClipEntry(
@@ -551,8 +600,9 @@ private fun QuoteCard(
                                     }
                                     showMenu = false
                                 })
-                            DropdownMenuItem(text = { Text(stringResource(R.string.book_info_share)) },
-                                leadingIcon = { Icon(Icons.Rounded.Share, null) }, onClick = {
+                            FlatMenuItem(
+                                icon = Icons.Rounded.Share, label = stringResource(R.string.book_info_share),
+                                onClick = {
                                     showMenu = false
                                     try {
                                         context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
@@ -560,12 +610,14 @@ private fun QuoteCard(
                                         }, null))
                                     } catch (_: android.content.ActivityNotFoundException) { shareFailed = true }
                                 })
-                            DropdownMenuItem(text = { Text(stringResource(R.string.quotes_bookmarks_open_in_book)) },
-                                leadingIcon = { Icon(Icons.AutoMirrored.Rounded.MenuBook, null) },
-                                enabled = book.fileName != null && quote.startItem >= 0 && quote.startChar >= 0 && !busy,
+                            FlatMenuItem(
+                                icon = Icons.AutoMirrored.Rounded.MenuBook, label = stringResource(R.string.quotes_bookmarks_open_in_book),
+                                enabled = book.fileName != null && location != null && !busy,
                                 onClick = { showMenu = false; onOpen() })
-                            DropdownMenuItem(text = { Text(stringResource(R.string.reader_font_delete), color = colors.error) },
-                                leadingIcon = { Icon(Icons.Rounded.DeleteOutline, null, tint = colors.error) }, enabled = !busy,
+                            FlatMenuItem(
+                                icon = Icons.Rounded.DeleteOutline, label = stringResource(R.string.reader_font_delete),
+                                tint = colors.error, textColor = colors.error,
+                                enabled = !busy,
                                 onClick = { showMenu = false; onDelete() })
                         }
                     }
@@ -604,7 +656,7 @@ private fun QuoteCard(
                     }
                 }
             }
-            if (quote.startItem < 0 || quote.startChar < 0) {
+            if (location == null) {
                 Text(stringResource(R.string.quotes_bookmarks_unlinked_quote), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             }
             if (shareFailed) Text(stringResource(R.string.quotes_bookmarks_share_error), color = colors.error, style = MaterialTheme.typography.bodySmall)
@@ -649,7 +701,7 @@ private fun ThoughtEditor(editor: QuoteThoughtEditor, onChange: (String) -> Unit
             placeholder = { Text(stringResource(R.string.quotes_bookmarks_thought_hint)) },
             modifier = Modifier.fillMaxWidth(), minLines = 3, maxLines = 8,
             enabled = !editor.saving, isError = editor.failed, shape = FrogTextFieldShape,
-                supportingText = if (editor.failed) {{ Text(stringResource(R.string.quotes_bookmarks_thought_error)) }} else null,
+            supportingText = if (editor.failed) {{ Text(stringResource(R.string.quotes_bookmarks_thought_error)) }} else null,
         )
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             TextButton(onClick = onCancel, enabled = !editor.saving) { Text(stringResource(R.string.backup_cancel)) }
@@ -668,46 +720,58 @@ private fun ThoughtEditor(editor: QuoteThoughtEditor, onChange: (String) -> Unit
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun BookmarkCard(
+private fun BookmarkCard(shape: RoundedCornerShape,
     entry: SavedBookmark, busy: Boolean,
     onOpen: () -> Unit, onBookInfo: () -> Unit, onDelete: () -> Unit,
-    modifier: Modifier, shape: RoundedCornerShape,
 ) {
     val (book, bookmark) = entry
     val colors = MaterialTheme.colorScheme
     var showMenu by remember { mutableStateOf(false) }
-    val canOpen = book.fileName != null && !bookmark.orphaned && bookmark.flatIndex >= 0
-    Card(onClick = { if (canOpen) onOpen() else onBookInfo() }, shape = shape, modifier = modifier,
+    val location = remember(book, bookmark) { bookmarkDocumentLocation(book, bookmark) }
+    val excerpt = remember(bookmark.preview) { bookmarkExcerpt(bookmark.preview) }
+    val canOpen = book.fileName != null && location != null
+    Card(onClick = { if (canOpen) onOpen() else onBookInfo() }, shape = shape,
         colors = CardDefaults.cardColors(containerColor = colors.cardSurface)) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.Bookmark, null, Modifier.size(16.dp), tint = colors.primary)
                     Text(
-                        stringResource(R.string.reader_chapter_n, bookmark.chapterIndex + 1),
+                        savedPassageLocationLabel(book, location, bookmark.chapterIndex),
                         style = MaterialTheme.typography.labelMedium,
                         color = colors.onSurfaceVariant,
                         modifier = Modifier.weight(1f).padding(start = 6.dp),
                     )
                     Box {
                         IconButton(onClick = { showMenu = true }, modifier = Modifier.size(30.dp)) {
-                            Icon(Icons.Rounded.MoreVert, stringResource(R.string.quotes_bookmarks_actions), Modifier.size(18.dp))
+                            Icon(Icons.Rounded.MoreVert, stringResource(R.string.quotes_bookmarks_actions), Modifier.size(20.dp))
                         }
-                        DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                            DropdownMenuItem(text = { Text(stringResource(R.string.reader_font_delete), color = colors.error) }, enabled = !busy,
-                                leadingIcon = { Icon(Icons.Rounded.DeleteOutline, null, tint = colors.error) },
-                                onClick = { showMenu = false; onDelete() })
+                        FlatDropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }, containerColor = colors.floatingSurface) {
+                            FlatMenuItem(
+                                icon = Icons.Rounded.DeleteOutline, label = stringResource(R.string.reader_font_delete),
+                                tint = colors.error, textColor = colors.error,
+                                enabled = !busy, onClick = { showMenu = false; onDelete() })
                         }
                     }
                 }
             }
-            if (bookmark.preview.isNotBlank()) Text(bookmarkExcerpt(bookmark.preview), style = MaterialTheme.typography.bodyMedium,
+            if (bookmark.preview.isNotBlank()) Text(excerpt, style = MaterialTheme.typography.bodyMedium,
                 maxLines = 2, overflow = TextOverflow.Ellipsis, color = colors.onSurface)
             if (!canOpen) Text(stringResource(if (book.fileName == null) R.string.quotes_bookmarks_missing_book else R.string.quotes_bookmarks_unlinked_bookmark),
                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         }
     }
 }
+
+@Composable
+private fun savedPassageLocationLabel(book: Book, location: DocumentLocation?, legacyChapterIndex: Int): String =
+    when (location) {
+        is DocumentLocation.Pdf -> stringResource(R.string.saved_passage_pdf_page, location.pageIndex + 1)
+        is DocumentLocation.Reflowable -> stringResource(R.string.reader_chapter_n, location.chapterIndex + 1)
+        null -> if (book.format != BookFormat.PDF && legacyChapterIndex >= 0) {
+            stringResource(R.string.reader_chapter_n, legacyChapterIndex + 1)
+        } else stringResource(R.string.saved_passage_location_unavailable)
+    }
 
 @Composable
 private fun MissingBookHint(onBookInfo: () -> Unit) {

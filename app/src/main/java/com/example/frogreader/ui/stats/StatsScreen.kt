@@ -37,7 +37,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,7 +48,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import com.example.frogreader.ui.components.ConnectedCardGap
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -70,12 +75,21 @@ fun StatsScreen(
     val haptics = LocalHapticFeedback.current
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
-    val today = LocalDate.now()
-    val goalMinutes = settings.dailyGoalMinutes.coerceAtLeast(1)
-    val todayMinutes = (stats.secondsOn(today) / 60f)
-    val streak = stats.streakDays(settings.dailyGoalMinutes)
-    val totalSeconds = stats.dailySeconds.values.sum()
-    val finishedBooks = books.count { it.finishedAtMillis != null }
+    val today = remember { LocalDate.now() }
+    var draftGoalMinutes by rememberSaveable(settings.dailyGoalMinutes) {
+        mutableIntStateOf(settings.dailyGoalMinutes.coerceIn(5, 180))
+    }
+    val goalMinutes = draftGoalMinutes.coerceAtLeast(1)
+    val todayMinutes = remember(stats, today) { stats.secondsOn(today) / 60f }
+    val streak = remember(stats, draftGoalMinutes, today) { stats.streakDays(draftGoalMinutes, today) }
+    val totalSeconds = remember(stats) { stats.dailySeconds.values.sum() }
+    val finishedBooks = remember(books) { books.count { it.finishedAtMillis != null } }
+    val daySeries = remember(stats, today) {
+        (13 downTo 0).map { offset ->
+            val date = today.minusDays(offset.toLong())
+            date to (stats.secondsOn(date) / 60f)
+        }
+    }
 
     Scaffold(
         modifier = Modifier
@@ -177,20 +191,25 @@ fun StatsScreen(
                     modifier = Modifier.weight(1f),
                 )
                 Text(
-                    stringResource(R.string.stats_goal_minutes, settings.dailyGoalMinutes),
+                    stringResource(R.string.stats_goal_minutes, draftGoalMinutes),
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.primary,
                 )
             }
             val goalSliderState = remember { SliderState(trackRange = 5f..180f) }
-            goalSliderState.value = settings.dailyGoalMinutes.toFloat()
+            goalSliderState.value = draftGoalMinutes.toFloat()
             Slider(
                 state = goalSliderState,
                 onValueChange = { value ->
                     val rounded = ((value / 5).roundToInt() * 5).coerceIn(5, 180)
-                    if (rounded != settings.dailyGoalMinutes) {
+                    if (rounded != draftGoalMinutes) {
+                        draftGoalMinutes = rounded
                         haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
-                        viewModel.setDailyGoal(rounded)
+                    }
+                },
+                onValueChangeFinished = {
+                    if (draftGoalMinutes != settings.dailyGoalMinutes) {
+                        viewModel.setDailyGoal(draftGoalMinutes)
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),
@@ -207,25 +226,27 @@ fun StatsScreen(
                     .padding(bottom = SpaceAfterHeading),
             )
             DaysChart(
-                days = (13 downTo 0).map { today.minusDays(it.toLong()) },
-                minutesFor = { date -> (stats.secondsOn(date) / 60f) },
-                goalMinutes = settings.dailyGoalMinutes,
+                daySeries = daySeries,
+                today = today,
+                goalMinutes = draftGoalMinutes,
             )
 
             Spacer(Modifier.height(SpaceBeforeHeading))
 
             // Totals
             Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(ConnectedCardGap),
+                modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
             ) {
                 StatTile(
+                    first = true,
                     icon = Icons.Rounded.Schedule,
                     value = formatHours(totalSeconds),
                     label = stringResource(R.string.stats_total_time),
                     modifier = Modifier.weight(1f),
                 )
                 StatTile(
+                    first = false,
                     icon = Icons.AutoMirrored.Rounded.MenuBook,
                     value = finishedBooks.toString(),
                     label = stringResource(R.string.stats_books_finished),
@@ -240,12 +261,14 @@ fun StatsScreen(
 
 @Composable
 private fun DaysChart(
-    days: List<LocalDate>,
-    minutesFor: (LocalDate) -> Float,
+    daySeries: List<Pair<LocalDate, Float>>,
+    today: LocalDate,
     goalMinutes: Int,
 ) {
-    val locale = LocalLocale.current.platformLocale
-    val maxMinutes = days.maxOf { minutesFor(it) }.coerceAtLeast(goalMinutes.toFloat())
+    val locale = java.util.Locale.SIMPLIFIED_CHINESE
+    val maxMinutes = remember(daySeries, goalMinutes) {
+        daySeries.maxOf { it.second }.coerceAtLeast(goalMinutes.toFloat())
+    }
     Row(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.Bottom,
@@ -253,8 +276,7 @@ private fun DaysChart(
             .fillMaxWidth()
             .height(140.dp),
     ) {
-        days.forEach { date ->
-            val minutes = minutesFor(date)
+        daySeries.forEach { (date, minutes) ->
             val met = goalMinutes > 0 && minutes >= goalMinutes
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -281,7 +303,7 @@ private fun DaysChart(
                 Text(
                     text = date.dayOfWeek.getDisplayName(TextStyle.NARROW, locale),
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (date == LocalDate.now()) {
+                    color = if (date == today) {
                         MaterialTheme.colorScheme.primary
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
@@ -295,15 +317,17 @@ private fun DaysChart(
 
 @Composable
 private fun StatTile(
+    first: Boolean,
     icon: ImageVector,
     value: String,
     label: String,
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        shape = RoundedCornerShape(24.dp),
+        shape = if (first) RoundedCornerShape(24.dp, 6.dp, 6.dp, 24.dp)
+            else RoundedCornerShape(6.dp, 24.dp, 24.dp, 6.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = modifier,
+        modifier = modifier.fillMaxHeight(),
     ) {
         Column(modifier = Modifier.padding(20.dp)) {
             Icon(

@@ -2,6 +2,7 @@ package com.example.frogreader.ui.library
 
 import android.app.Application
 import android.net.Uri
+import androidx.compose.runtime.Stable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.viewModelScope
@@ -13,19 +14,28 @@ import com.example.frogreader.data.DuplicateMatch
 import com.example.frogreader.data.FolderScanner
 import com.example.frogreader.data.ImportMode
 import com.example.frogreader.data.model.Book
+import com.example.frogreader.data.model.BookFormat
 import com.example.frogreader.data.model.ShelfSortMode
 import com.example.frogreader.data.parser.mobi.MobiDrmException
+import com.example.frogreader.data.search.LibrarySearchRepository
+import com.example.frogreader.data.search.RankedLibraryBook
+import com.example.frogreader.data.search.SearchTextNormalizer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -47,6 +57,7 @@ sealed interface LibraryMessage {
     data class ReadingQueueAdded(val title: String, val alreadyQueued: Boolean) : LibraryMessage
     data class ReadingQueueRemoved(val title: String) : LibraryMessage
     data object ReadingQueueFailed : LibraryMessage
+    data object ShelfUpdateFailed : LibraryMessage
 }
 
 internal sealed interface BookPreparseState {
@@ -55,6 +66,28 @@ internal sealed interface BookPreparseState {
     data object Failed : BookPreparseState
 }
 
+/** A failed search may use the Kotlin path; a superseded search must stop immediately. */
+internal suspend fun searchLibraryWithFallback(
+    engine: LibrarySearchRepository?,
+    query: String,
+    currentBooks: List<Book>,
+): List<RankedLibraryBook> = engine?.let {
+    try {
+        it.searchBooks(query, currentBooks)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
+    }
+} ?: withContext(Dispatchers.IO) {
+    val tokens = SearchTextNormalizer.tokenize(query)
+    currentBooks.mapNotNull { book ->
+        currentCoroutineContext().ensureActive()
+        LibrarySearchRepository.rankBook(book, tokens)
+    }
+}
+
+@Stable
 class LibraryViewModel(
     private val repository: BookRepository,
     private val settingsRepository: SettingsRepository? = null,
@@ -62,6 +95,9 @@ class LibraryViewModel(
     private val application: Application? = null,
 ) : ViewModel() {
 
+    /** Guards Mockito mocks where unstubbed StateFlow properties return null at runtime. */
+    @Suppress("USELESS_ELVIS")
+    val isLoaded: StateFlow<Boolean> = repository.isLoaded ?: MutableStateFlow(true)
     val books: StateFlow<List<Book>> = repository.books
     val readingQueue = repository.readingQueue
     private val _preparse = MutableStateFlow<Map<Pair<String, String>, BookPreparseState>>(emptyMap())
@@ -71,7 +107,7 @@ class LibraryViewModel(
     internal suspend fun hasPreparsedContent(book: Book): Boolean =
         repository.hasPreparsedContent(book)
 
-    internal fun preparseBook(book: Book) {
+    internal fun preparseBook(book: Book, viewport: com.example.frogreader.ui.reader.ReaderViewport) {
         val fileName = book.fileName ?: return
         val key = book.id to fileName
         if (_preparse.value[key] is BookPreparseState.Running) return
@@ -83,7 +119,13 @@ class LibraryViewModel(
         publish(BookPreparseState.Running())
         viewModelScope.launch {
             try {
-                val cached = repository.preparseBook(book) { publish(BookPreparseState.Running(it)) }
+                val session = repository.prepareContentIndex(book)
+                val cached = if (session == null) false else try {
+                    publish(BookPreparseState.Running(1f))
+                    viewport.preparePages(requireNotNull(application), repository, book, session)
+                } finally {
+                    repository.closeIndexedContent(session)
+                }
                 publish(BookPreparseState.Complete(cached))
             } catch (e: CancellationException) {
                 throw e
@@ -104,24 +146,55 @@ class LibraryViewModel(
             .stateIn(
                 scope = viewModelScope,
                 started = SharingStarted.WhileSubscribed(5_000),
-                initialValue = buildEntries(repository.books.value, repository.shelves.value),
+                initialValue = if (isLoaded.value) {
+                    buildEntries(repository.books.value, repository.shelves.value)
+                } else {
+                    emptyList()
+                },
             )
 
     private val _query = MutableStateFlow("")
     val query: StateFlow<String> = _query.asStateFlow()
 
+    private val librarySearch: LibrarySearchRepository? =
+        runCatching { repository.filesRoot }.getOrNull()?.let(::LibrarySearchRepository)
+
+    /**
+     * Native SQLite FTS5 (`books_fts`) word-prefix library search results
+     * paired with the exact query string they correspond to, or `null` when [query] is blank.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val searchedBooks: StateFlow<Pair<String, List<RankedLibraryBook>>?> =
+        combine(_query, repository.books) { q, currentBooks -> q to currentBooks }
+            .mapLatest { (q, currentBooks) ->
+                if (q.isBlank()) {
+                    null
+                } else {
+                    val hits = searchLibraryWithFallback(librarySearch, q, currentBooks)
+                    q to hits
+                }
+            }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = null,
+            )
+
     fun setQuery(value: String) {
         _query.value = value
     }
 
-    private val _viewMode = MutableStateFlow(LibraryViewMode.GRID)
+    private val _viewMode = MutableStateFlow(
+        application?.let { runCatching { SettingsRepository.bootLibraryViewMode(it) }.getOrNull() }
+            ?: LibraryViewMode.GRID,
+    )
     val viewMode: StateFlow<LibraryViewMode> = _viewMode.asStateFlow()
 
     fun setViewMode(mode: LibraryViewMode) {
         if (_viewMode.value == mode) return
         _viewMode.value = mode
         settingsRepository?.let { settings ->
-            viewModelScope.launch(Dispatchers.IO) {
+            viewModelScope.launch {
                 runCatching { settings.setLibraryViewMode(mode) }
             }
         }
@@ -162,16 +235,19 @@ class LibraryViewModel(
     }
 
     init {
-        // One background sweep per app start (the library screen is the
-        // entry point): drop caches orphaned by failed imports, and hand back
-        // the folder permissions the old scan took and never released.
-        viewModelScope.launch { runCatching { repository.cleanOrphanCaches() } }
+        // Defer recursive cache-trim walks and legacy folder-grant cleanup until
+        // after initial data loads and cold startup settles so they never contend
+        // with SQLite, DataStore, or cover decoding I/O.
         application?.let { app ->
             viewModelScope.launch(Dispatchers.IO) {
+                runCatching {
+                    isLoaded.first { it }
+                    delay(POST_STARTUP_HOUSEKEEPING_DELAY_MS)
+                    repository.cleanOrphanCaches()
+                }
                 runCatching { FolderScanner.releaseLegacyGrants(app) }
             }
         }
-        preloadContinueReading()
         if (settingsRepository != null) {
             viewModelScope.launch {
                 runCatching {
@@ -191,24 +267,6 @@ class LibraryViewModel(
         } else {
             // No settings store (unit tests): there is nothing to wait for.
             _orderingSettled.value = true
-        }
-    }
-
-    /**
-     * Parses the book behind the "continue reading" card in the background, so
-     * the most likely next tap opens instantly instead of spending a second or
-     * two on the same work.
-     *
-     * After a beat on purpose: the library's own first frame comes first, and
-     * this competes for the same cores. Tapping the book before the delay is
-     * up costs nothing — the repository hands both callers the same parse.
-     */
-    private fun preloadContinueReading() {
-        viewModelScope.launch(Dispatchers.IO) {
-            delay(PRELOAD_DELAY_MILLIS)
-            val next = repository.books.value.firstOrNull { it.lastOpenedAtMillis != null }
-                ?: return@launch
-            runCatching { repository.loadContent(next) }
         }
     }
 
@@ -247,6 +305,7 @@ class LibraryViewModel(
     suspend fun prepareWelcomeExit() {
         val context = application ?: return
         withContext(Dispatchers.IO) {
+            repository.awaitLoaded()
             val currentBooks = repository.books.value
             val currentEntries = buildEntries(currentBooks, repository.shelves.value)
             prepareLibraryCovers(context, welcomeCoverBooks(currentBooks, currentEntries).mapNotNull(::coverFileFor))
@@ -490,12 +549,20 @@ class LibraryViewModel(
     }
 
     /** The shelf menu's sort choice; the panel re-reads the entry and reorders. */
-    fun setShelfSortMode(shelfId: String, mode: ShelfSortMode) {
-        viewModelScope.launch { runCatching { repository.setShelfSortMode(shelfId, mode) } }
-    }
-
     fun renameShelf(shelfId: String, name: String) {
         viewModelScope.launch { runCatching { repository.renameShelf(shelfId, name) } }
+    }
+
+    fun setShelfSortMode(shelfId: String, mode: ShelfSortMode) {
+        viewModelScope.launch {
+            try {
+                repository.setShelfSortMode(shelfId, mode)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _messages.send(LibraryMessage.ShelfUpdateFailed)
+            }
+        }
     }
 
     /** Dissolves the shelf; the books it held go back on the grid. */
@@ -512,7 +579,7 @@ class LibraryViewModel(
 
     companion object {
         /** Long enough for the library to have drawn itself first. */
-        private const val PRELOAD_DELAY_MILLIS = 1_200L
+        private const val POST_STARTUP_HOUSEKEEPING_DELAY_MS = 2_500L
 
         val Factory = viewModelFactory {
             initializer {

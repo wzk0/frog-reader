@@ -1,9 +1,5 @@
 package com.example.frogreader.ui.profile
 
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -18,6 +14,10 @@ import com.example.frogreader.ui.theme.FrogReaderTheme
 @Composable
 private fun LightNavigationPreview() = NavigationPreview(AppTheme.WHITE, NavTab.LIBRARY)
 
+@Preview(name = "Library · OLED", widthDp = 411, heightDp = 96)
+@Composable
+private fun DarkLibraryNavigationPreview() = NavigationPreview(AppTheme.OLED, NavTab.LIBRARY)
+
 @Preview(name = "Profile · OLED", widthDp = 360, heightDp = 96)
 @Composable
 private fun DarkNavigationPreview() = NavigationPreview(AppTheme.OLED, NavTab.PROFILE)
@@ -26,9 +26,13 @@ private fun DarkNavigationPreview() = NavigationPreview(AppTheme.OLED, NavTab.PR
 @Composable
 private fun SepiaNavigationPreview() = NavigationPreview(AppTheme.SEPIA, NavTab.LIBRARY)
 
-@Preview(name = "Profile · large text", widthDp = 360, heightDp = 128, fontScale = 1.5f)
+@Preview(name = "Profile · narrow, large text", widthDp = 320, heightDp = 128, fontScale = 2f)
 @Composable
-private fun LargeTextNavigationPreview() = NavigationPreview(AppTheme.WHITE, NavTab.PROFILE)
+private fun LargeTextNavigationPreview() = NavigationPreview(AppTheme.SEPIA, NavTab.PROFILE)
+
+@Preview(name = "Navigation · mid swipe", widthDp = 360, heightDp = 96)
+@Composable
+private fun MidSwipeNavigationPreview() = NavigationPreview(AppTheme.SEPIA, NavTab.LIBRARY, progress = .5f)
 
 @Preview(name = "Navigation · Material You", widthDp = 360, heightDp = 96, wallpaper = 2)
 @Composable
@@ -43,11 +47,12 @@ private fun RtlNavigationPreview() {
 }
 
 @Composable
-private fun NavigationPreview(theme: AppTheme, selected: NavTab, dynamic: Boolean = false) {
-    var activeTab by remember(selected) { mutableStateOf(selected) }
+private fun NavigationPreview(theme: AppTheme, selected: NavTab, dynamic: Boolean = false,
+    progress: Float = if (selected == NavTab.PROFILE) 1f else 0f,
+) {
     FrogReaderTheme(theme, dynamicColor = dynamic) {
         FrogMainScaffold(
-            navigationVisible = true, selectedTab = activeTab, onTabSelected = { activeTab = it },
+            navigationVisible = true, selectedTab = selected, tabProgress = { progress }, onTabSelected = {},
             importVisible = true, importing = false, importExpanded = false,
             onImportExpandedChange = {}, onAddBook = {}, onScanFolder = {}, onNewShelf = {},
         ) {}

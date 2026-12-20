@@ -36,3 +36,9 @@ fun ProfileSectionScreen(@StringRes title: Int, onBack: () -> Unit) {
         Box(Modifier.fillMaxSize().padding(padding))
     }
 }
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun ProfileLoadingIndicator(modifier: Modifier = Modifier) {
+    androidx.compose.material3.LoadingIndicator(modifier = modifier)
+}

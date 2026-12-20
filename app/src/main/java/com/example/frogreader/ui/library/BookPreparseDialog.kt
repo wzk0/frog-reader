@@ -32,7 +32,7 @@ internal fun BookPreparseDialog(title: String, state: BookPreparseState, onDismi
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (running) {
-                    if (fraction == null) {
+                    if (fraction == null || fraction >= 1f) {
                         LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                     } else {
                         val animatedFraction by animateFloatAsState(fraction, label = "Preparse progress")

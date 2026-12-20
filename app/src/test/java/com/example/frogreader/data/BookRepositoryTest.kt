@@ -1,18 +1,15 @@
 package com.example.frogreader.data
 
+import com.example.frogreader.data.db.DatabaseManager
 import com.example.frogreader.data.model.Book
 import com.example.frogreader.data.model.BookFormat
-import com.example.frogreader.data.model.LibraryIndex
 import com.example.frogreader.data.model.Quote
 import com.example.frogreader.data.model.ReadingProgress
-import com.example.frogreader.data.model.UserDataStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -27,19 +24,6 @@ import java.io.File
 class BookRepositoryTest {
 
     private val testDir = File("build/tmp/test_files")
-    private val indexFile = File(testDir, "library.json")
-    private val bakFile = File(testDir, "library.json.bak")
-    private val tmpFile = File(testDir, "library.json.tmp")
-    private val userFile = File(testDir, "userdata.json")
-    private val userBakFile = File(testDir, "userdata.json.bak")
-    private val userTmpFile = File(testDir, "userdata.json.tmp")
-    private val progressFile = File(testDir, "progress.json")
-
-    private val json = Json {
-        ignoreUnknownKeys = true
-        prettyPrint = true
-        encodeDefaults = true
-    }
 
     private fun createSampleBook(id: String = "book-1", title: String = "Test Title"): Book {
         return Book(
@@ -64,173 +48,255 @@ class BookRepositoryTest {
     }
 
     @Test
-    fun testNormalAtomicWriteAndBackupCreation() = runTest {
+    fun testNormalSqliteWriteAndPersistenceAcrossReopen() = runTest {
         val initialBook = createSampleBook("book-1", "Initial Book")
-        indexFile.writeText(json.encodeToString(StoreFixture.indexOf(listOf(initialBook))))
+        StoreFixture.seed(testDir, listOf(initialBook))
 
         val repository = BookRepository(context = null)
         assertEquals(1, repository.books.value.size)
 
-        // markStarted stamps startedAtMillis (user data) and lastOpenedAtMillis
-        // (progress). It says nothing about the book itself, so library.json is
-        // not rewritten — that is the point of the split.
         repository.markStarted("book-1")
-        assertTrue("userdata.json should exist after the first stamp", userFile.exists())
-        assertNotNull(StoreFixture.userDataOnDisk(testDir, "book-1")?.startedAtMillis)
-        assertNotNull(StoreFixture.progressOnDisk(testDir, "book-1")?.lastOpenedAtMillis)
-        assertFalse("Temp file should be cleaned up after atomic move", userTmpFile.exists())
+        val afterStart = StoreFixture.bookEntityOnDisk(testDir, "book-1")
+        assertNotNull(afterStart?.startedAtMillis)
+        assertNotNull(afterStart?.lastOpenedAtMillis)
+        assertNull(afterStart?.finishedAtMillis)
 
-        // A second write is what creates the backup: it holds the state before
-        // this write, not after it.
-        val startedFirst = StoreFixture.userDataOnDisk(testDir, "book-1")?.startedAtMillis
         repository.markFinished("book-1")
-        assertTrue("userdata.json.bak should exist after the second write", userBakFile.exists())
+        val afterFinish = StoreFixture.bookEntityOnDisk(testDir, "book-1")
+        assertEquals(afterStart?.startedAtMillis, afterFinish?.startedAtMillis)
+        assertNotNull(afterFinish?.finishedAtMillis)
 
-        val bakOnDisk = json.decodeFromString<UserDataStore>(userBakFile.readText())
-        assertEquals(startedFirst, bakOnDisk.userData["book-1"]?.startedAtMillis)
-        assertNull("the backup predates markFinished", bakOnDisk.userData["book-1"]?.finishedAtMillis)
-        assertNotNull(StoreFixture.userDataOnDisk(testDir, "book-1")?.finishedAtMillis)
+        val reopened = BookRepository(context = null)
+        assertEquals(afterFinish?.finishedAtMillis, reopened.bookById("book-1")?.finishedAtMillis)
     }
 
     @Test
-    fun testSavingProgressDoesNotRewriteTheLibraryOrTheUserData() = runTest {
+    fun testSavingProgressDoesNotRewriteQuotesOrBookDocId() = runTest {
         val book = createSampleBook("book-1", "Initial Book")
         StoreFixture.seed(testDir, listOf(book))
 
         val repository = BookRepository(context = null)
         repository.addQuote("book-1", Quote("q1", "a line worth keeping", 0, 1_000L))
 
-        val libraryBefore = indexFile.readText()
-        val userDataBefore = userFile.readText()
+        val docIdBefore = StoreFixture.bookEntityOnDisk(testDir, "book-1")?.docId
+        val quoteStampBefore = StoreFixture.quotesOnDisk(testDir, "book-1").single().updatedAtMillis
 
         repository.saveProgress("book-1", ReadingProgress(chapterIndex = 3, fraction = 0.4f))
         repository.saveProgress("book-1", ReadingProgress(chapterIndex = 4, fraction = 0.5f))
 
-        assertEquals("library.json must not be touched by a page turn", libraryBefore, indexFile.readText())
-        assertEquals("userdata.json must not be touched by a page turn", userDataBefore, userFile.readText())
-        assertEquals(4, StoreFixture.progressOnDisk(testDir, "book-1")?.position?.chapterIndex)
-        assertEquals("the quote is still there", 1, StoreFixture.quotesOnDisk(testDir, "book-1").size)
+        assertEquals(docIdBefore, StoreFixture.bookEntityOnDisk(testDir, "book-1")?.docId)
+        assertEquals(4, StoreFixture.progressEntityOnDisk(testDir, "book-1")?.chapterIndex)
+        val quotesAfter = StoreFixture.quotesOnDisk(testDir, "book-1")
+        assertEquals("the quote is still there", 1, quotesAfter.size)
+        assertEquals(quoteStampBefore, quotesAfter.single().updatedAtMillis)
     }
 
     @Test
-    fun testDamagedProgressLosesPositionsButKeepsQuotes() = runTest {
-        val book = createSampleBook("book-1", "Initial Book")
-        StoreFixture.seed(testDir, listOf(book))
-        val repository = BookRepository(context = null)
-        repository.addQuote("book-1", Quote("q1", "a line worth keeping", 0, 1_000L))
-        repository.saveProgress("book-1", ReadingProgress(chapterIndex = 7))
-
-        // Both copies of the position map are gone.
-        progressFile.writeText("}{ truncated")
-        File(testDir, "progress.json.bak").writeText("also broken")
-
-        val reopened = BookRepository(context = null)
-        val reloaded = reopened.bookById("book-1")
-        assertNotNull(reloaded)
-        assertEquals("the position is lost, as expected", 0, reloaded?.progress?.chapterIndex)
-        assertEquals("the quote is not", 1, reloaded?.quotes?.size)
-        assertEquals("a line worth keeping", reloaded?.quotes?.first()?.text)
-    }
-
-    @Test
-    fun testDamagedUserDataRefusesToWriteRatherThanLoseQuotes() = runTest {
-        val book = createSampleBook("book-1", "Initial Book")
-        StoreFixture.seed(testDir, listOf(book))
-        val repository = BookRepository(context = null)
-        repository.addQuote("book-1", Quote("q1", "a line worth keeping", 0, 1_000L))
-
-        val damaged = ">>> CORRUPTED <<<"
-        userFile.writeText(damaged)
-        File(testDir, "userdata.json.bak").writeText(damaged)
+    fun testDamagedDatabaseRefusesToWriteRatherThanLoseQuotes() = runTest {
+        val damaged = ">>> CORRUPTED SQLITE DATABASE <<<"
+        StoreFixture.corruptDatabase(testDir, damaged)
 
         val reopened = BookRepository(context = null)
         try {
             reopened.addQuote("book-1", Quote("q2", "another", 0, 2_000L))
-            fail("Expected a write to be refused while user data is unreadable")
-        } catch (e: LibraryIndexCorruptedException) {
-            // Expected: quotes are irreplaceable, so an unreadable store must
-            // never be treated as an empty one and written back.
+            fail("Expected a write to be refused while database is unreadable")
+        } catch (_: LibraryIndexCorruptedException) {
+            // Expected: an unreadable SQLite file must never be replaced with an empty DB.
         }
-        assertEquals("the damaged file is left alone", damaged, userFile.readText())
+        assertEquals("the damaged file is left alone", damaged, StoreFixture.databaseFile(testDir).readText())
     }
 
     @Test
-    fun testCorruptedLibraryJsonFallbackRecoveryFromBak() = runTest {
-        val originalBook = createSampleBook("book-bak", "Backup Book")
-        val validBakContent = json.encodeToString(StoreFixture.indexOf(listOf(originalBook)))
-        bakFile.writeText(validBakContent)
+    fun testOpeningSqliteDoesNotReadOrDeleteUnrelatedJsonArtifacts() = runTest {
+        val jsonArtifact = File(testDir, "library.json").apply { writeText("retained file, not a supported store") }
+        val userArtifact = File(testDir, "userdata.json").apply { writeText("retained user artifact") }
+        StoreFixture.corruptDatabase(testDir, ">>> CORRUPTED <<<")
+        try {
+            DatabaseManager.getDatabase(testDir)
+            fail("Expected open to fail on a corrupt SQLite file")
+        } catch (_: LibraryIndexCorruptedException) {
+            // An open failure must not trigger cleanup of other files.
+        }
+        assertEquals("retained file, not a supported store", jsonArtifact.readText())
+        assertEquals("retained user artifact", userArtifact.readText())
 
-        // Write corrupt data into library.json
-        indexFile.writeText("{ invalid json content: [ { missing brackets")
-
+        DatabaseManager.closeAndDeleteForFilesRoot(testDir)
         val repository = BookRepository(context = null)
-        val loadedBooks = repository.books.value
-
-        assertEquals("Should recover book from bakFile", 1, loadedBooks.size)
-        assertEquals("Backup Book", loadedBooks.first().title)
-
-        // Check library.json was automatically repaired
-        val repairedIndex = json.decodeFromString<LibraryIndex>(indexFile.readText())
-        assertEquals(1, repairedIndex.books.size)
-        assertEquals("Backup Book", repairedIndex.books.first().title)
-    }
-
-    @Test
-    fun testZeroByteLibraryJsonFallbackRecoveryFromBak() = runTest {
-        val originalBook = createSampleBook("book-bak-0", "Zero Byte Fallback Book")
-        val validBakContent = json.encodeToString(StoreFixture.indexOf(listOf(originalBook)))
-        bakFile.writeText(validBakContent)
-
-        // Create 0-byte library.json
-        indexFile.createNewFile()
-        assertEquals(0L, indexFile.length())
-
-        val repository = BookRepository(context = null)
-        val loadedBooks = repository.readIndex()
-
-        assertEquals("Should recover book from bakFile when index is 0 bytes", 1, loadedBooks.size)
-        assertEquals("Zero Byte Fallback Book", loadedBooks.first().title)
-        assertTrue("library.json should be repaired and non-zero bytes", indexFile.length() > 0)
+        assertTrue(repository.books.value.isEmpty())
+        assertEquals("retained file, not a supported store", jsonArtifact.readText())
+        assertEquals("retained user artifact", userArtifact.readText())
     }
 
     @Test
     fun testProtectionAgainstOverwritingCorruptedIndexWithEmptyList() = runTest {
-        val corruptedContent = ">>> CORRUPTED DATA NOT JSON <<<"
-        indexFile.writeText(corruptedContent)
+        val corruptedContent = ">>> CORRUPTED DATA NOT SQLITE <<<"
+        StoreFixture.corruptDatabase(testDir, corruptedContent)
 
         val repository = BookRepository(context = null)
 
-        // Explicit read should throw LibraryIndexCorruptedException
         try {
             repository.readIndex()
-            fail("Expected LibraryIndexCorruptedException when reading corrupt index without backup")
-        } catch (e: LibraryIndexCorruptedException) {
+            fail("Expected LibraryIndexCorruptedException when reading corrupt database")
+        } catch (_: LibraryIndexCorruptedException) {
             // Expected
         }
 
-        // Attempting to update should throw LibraryIndexCorruptedException and NOT overwrite disk file
         try {
             repository.addReadingSeconds("nonexistent-book", 10)
-            fail("Expected LibraryIndexCorruptedException when attempting to update corrupt index")
-        } catch (e: LibraryIndexCorruptedException) {
+            fail("Expected LibraryIndexCorruptedException when attempting to update corrupt database")
+        } catch (_: LibraryIndexCorruptedException) {
             // Expected
         }
 
-        // Verify disk content was NOT overwritten with empty list JSON
-        assertEquals(corruptedContent, indexFile.readText())
+        assertEquals(corruptedContent, StoreFixture.databaseFile(testDir).readText())
 
-        // Create orphan cache dir to test cleanOrphanCaches guard
         val orphanDir = File(testDir, "images/orphan-id")
         orphanDir.mkdirs()
+        val agedOrphanBook = File(testDir, "books/keep-on-corrupt.epub").apply {
+            parentFile!!.mkdirs()
+            writeText("orphan")
+            setLastModified(System.currentTimeMillis() - 2L * 60 * 60 * 1000)
+        }
+        val orphanSourceIndex = File(testDir, "reader-source-index/orphan-id/index.frb").apply {
+            parentFile!!.mkdirs()
+            writeText("index")
+        }
         repository.cleanOrphanCaches()
-        assertTrue("Orphan cache should NOT be wiped when index is corrupted", orphanDir.exists())
+        assertTrue("Orphan cache should NOT be wiped when database is corrupted", orphanDir.exists())
+        assertTrue("Orphan books should NOT be wiped when database is corrupted", agedOrphanBook.exists())
+        assertTrue("Orphan source indexes should NOT be wiped when database is corrupted", orphanSourceIndex.exists())
         orphanDir.deleteRecursively()
+        agedOrphanBook.delete()
+        orphanSourceIndex.parentFile?.deleteRecursively()
+    }
+
+    @Test
+    fun testCleanOrphanCachesPrunesOrphansAndTempFilesWhileProtectingLiveFreshAndUndoAssets() = runTest {
+        val now = System.currentTimeMillis()
+        val oldMillis = now - 2L * 60 * 60 * 1000 // 2 hours ago (> 30 min grace)
+        val oldShareMillis = now - 8L * 24 * 60 * 60 * 1000 // 8 days ago (> 7 days)
+        val oldCameraMillis = now - 25L * 60 * 60 * 1000 // 25 hours ago (> 24 hours)
+
+        val liveBook = createSampleBook("live-book", "Live").copy(coverFileName = "live-book.img")
+        StoreFixture.seed(testDir, listOf(liveBook))
+
+        val liveFile = File(testDir, "books/live-book.epub").apply { parentFile!!.mkdirs(); writeText("live"); setLastModified(oldMillis) }
+        val liveCover = File(testDir, "covers/live-book.img").apply { parentFile!!.mkdirs(); writeText("cover"); setLastModified(oldMillis) }
+        val liveSourceIndex = File(testDir, "reader-source-index/live-book/index.frb").apply { parentFile!!.mkdirs(); writeText("idx") }
+
+        val orphanBook = File(testDir, "books/leaked.epub").apply { writeText("leaked"); setLastModified(oldMillis) }
+        val orphanCover = File(testDir, "covers/leaked.img").apply { writeText("leaked"); setLastModified(oldMillis) }
+        val orphanSourceIndex = File(testDir, "reader-source-index/deleted-book/index.frb").apply { parentFile!!.mkdirs(); writeText("stale") }
+        val freshDraftBook = File(testDir, "books/in-flight.epub").apply { writeText("draft") }
+        val freshDraftCover = File(testDir, "covers/in-flight.img").apply { writeText("draft") }
+
+        val cacheRoot = File(testDir, "cache").apply { mkdirs() }
+        val oldImportTmp = File(cacheRoot, "import-123.tmp").apply { writeText("old"); setLastModified(oldMillis) }
+        val oldAttachTmp = File(cacheRoot, "attach-456.tmp").apply { writeText("old"); setLastModified(oldMillis) }
+        val freshImportTmp = File(cacheRoot, "import-live.tmp").apply { writeText("live") }
+        val oldScanCover = File(cacheRoot, "scan-covers/old.img").apply { parentFile!!.mkdirs(); writeText("old"); setLastModified(oldMillis) }
+        val freshScanCover = File(cacheRoot, "scan-covers/fresh.img").apply { parentFile!!.mkdirs(); writeText("fresh") }
+        val oldShareDir = File(cacheRoot, "shared-books/old-share").apply { mkdirs() }
+        val oldShareFile = File(oldShareDir, "book.epub").apply { writeText("old") }
+        oldShareDir.setLastModified(oldShareMillis)
+        val freshShareDir = File(cacheRoot, "shared-books/fresh-share").apply { mkdirs() }
+        val freshShareFile = File(freshShareDir, "book.epub").apply { writeText("fresh") }
+        val oldCamera = File(cacheRoot, "reading-log-camera/cover-old.jpg").apply { parentFile!!.mkdirs(); writeText("old"); setLastModified(oldCameraMillis) }
+        val freshCamera = File(cacheRoot, "reading-log-camera/cover-fresh.jpg").apply { parentFile!!.mkdirs(); writeText("fresh") }
+
+        val repository = BookRepository(context = null)
+        val undoBookFile = File(testDir, "books/reading-list-undo.epub").apply { writeText("undo"); setLastModified(oldMillis) }
+        val undoCoverFile = File(testDir, "covers/reading-list-undo.img").apply { writeText("undo"); setLastModified(oldMillis) }
+        val queuedId = repository.saveReadingQueueEntry(
+            id = null,
+            title = "Queued",
+            author = "Author",
+            note = "",
+            attachment = Book(
+                id = "reading-list-undo",
+                title = "Queued",
+                format = BookFormat.EPUB,
+                fileName = undoBookFile.name,
+                coverFileName = undoCoverFile.name,
+                addedAtMillis = oldMillis,
+            ),
+        )
+        repository.deleteReadingQueueEntry(queuedId)
+
+        repository.cleanOrphanCaches()
+
+        assertTrue(liveFile.exists())
+        assertTrue(liveCover.exists())
+        assertTrue(liveSourceIndex.exists())
+        assertFalse("Aged orphan book should be reclaimed", orphanBook.exists())
+        assertFalse("Aged orphan cover should be reclaimed", orphanCover.exists())
+        assertFalse("Orphan EPUB source index should be pruned", orphanSourceIndex.exists())
+        assertTrue("Fresh unreferenced draft book must be protected", freshDraftBook.exists())
+        assertTrue("Fresh unreferenced draft cover must be protected", freshDraftCover.exists())
+        assertTrue("Recently deleted queue attachment must stay intact during Undo", undoBookFile.exists())
+        assertTrue("Recently deleted queue cover must stay intact during Undo", undoCoverFile.exists())
+        assertFalse("Abandoned import temp file should be deleted", oldImportTmp.exists())
+        assertFalse("Abandoned attach temp file should be deleted", oldAttachTmp.exists())
+        assertTrue("Fresh import temp file must be protected", freshImportTmp.exists())
+        assertFalse("Abandoned scan cover should be deleted", oldScanCover.exists())
+        assertTrue("Fresh scan cover must be protected", freshScanCover.exists())
+        assertFalse("Expired share snapshot should be deleted", oldShareFile.exists())
+        assertTrue("Recent share snapshot must be protected", freshShareFile.exists())
+        assertFalse("Expired camera temp file should be deleted", oldCamera.exists())
+        assertTrue("Fresh camera temp file must be protected", freshCamera.exists())
+    }
+
+    @Test
+    fun testReaderCachesLiveInCacheDirAndCleanOrphanCachesSweepsLegacyFilesDirCaches() = runTest {
+        val separateFiles = File(testDir, "separate-files").apply { mkdirs() }
+        val separateCache = File(testDir, "separate-cache").apply { mkdirs() }
+        try {
+            val ctx = org.mockito.Mockito.mock(android.content.Context::class.java).apply {
+                org.mockito.Mockito.`when`(filesDir).thenReturn(separateFiles)
+                org.mockito.Mockito.`when`(cacheDir).thenReturn(separateCache)
+            }
+            val liveBook = createSampleBook("live", "Live").copy(coverFileName = "live.img")
+            StoreFixture.seed(separateFiles, listOf(liveBook))
+            val liveFile = File(separateFiles, "books/live.epub").apply { parentFile!!.mkdirs(); writeText("book") }
+            val liveCover = File(separateFiles, "covers/live.img").apply { parentFile!!.mkdirs(); writeText("cover") }
+
+            val legacyDirs = listOf(
+                "images/live/img.png",
+                "reader-content/live/content.frb",
+                "pagination/live/layout.frb",
+                "reader-source-index/live/index.frb",
+                "reader-cache-usage/live",
+                "reader-cache-trash/tx/content-0",
+            ).map { File(separateFiles, it).apply { parentFile!!.mkdirs(); writeText("legacy") } }
+
+            val cacheSourceIndex = File(separateCache, "reader-source-index/live/index.frb").apply {
+                parentFile!!.mkdirs()
+                writeText("current")
+            }
+
+            val repository = BookRepository(ctx)
+            assertEquals(separateCache, repository.readerCacheRoot)
+            assertEquals(File(separateCache, "pagination"), repository.paginationCacheDir)
+
+            repository.cleanOrphanCaches()
+
+            legacyDirs.forEach { file ->
+                assertFalse("Legacy cache ${file.path} should be reclaimed from filesDir", file.exists())
+            }
+            assertTrue(liveFile.exists())
+            assertTrue(liveCover.exists())
+            assertTrue(cacheSourceIndex.exists())
+        } finally {
+            DatabaseManager.closeAndDeleteForFilesRoot(separateFiles)
+            separateFiles.deleteRecursively()
+            separateCache.deleteRecursively()
+        }
     }
 
     @Test
     fun testThreadSafeConcurrentUpdatesAndReads() = runTest {
         val initialBook = createSampleBook("concurrent-book", "Concurrent Book")
-        indexFile.writeText(json.encodeToString(StoreFixture.indexOf(listOf(initialBook))))
+        StoreFixture.seed(testDir, listOf(initialBook))
 
         val repository = BookRepository(context = null)
         val iterations = 30
@@ -251,7 +317,7 @@ class BookRepositoryTest {
 
         assertEquals(
             iterations.toLong(),
-            StoreFixture.progressOnDisk(testDir, "concurrent-book")?.readingSeconds,
+            StoreFixture.bookEntityOnDisk(testDir, "concurrent-book")?.readingSeconds,
         )
     }
 }

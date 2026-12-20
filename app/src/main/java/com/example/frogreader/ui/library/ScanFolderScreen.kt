@@ -1,11 +1,5 @@
 package com.example.frogreader.ui.library
 
-import com.example.frogreader.ui.components.SpaceBeforeHeading
-import com.example.frogreader.ui.components.SpaceAfterHeading
-import androidx.compose.runtime.getValue
-import com.example.frogreader.ui.components.connectedCardShape
-import com.example.frogreader.ui.components.connectedCard
-import com.example.frogreader.ui.components.ConnectedCardGap
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -29,38 +23,46 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.lazy.itemsIndexed
+import com.example.frogreader.ui.components.ConnectedCardGap
+import com.example.frogreader.ui.components.connectedCardShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FolderOff
-import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
+import com.example.frogreader.ui.components.FlatDropdownMenu as DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -73,7 +75,10 @@ import com.example.frogreader.FrogReaderApp
 import com.example.frogreader.R
 import com.example.frogreader.data.DuplicateMatch
 import com.example.frogreader.data.FolderScanner
+import com.example.frogreader.data.ImportShelfDestination
+import com.example.frogreader.data.model.Shelf
 import com.example.frogreader.ui.theme.LocalFrogColors
+import com.example.frogreader.ui.theme.floatingSurface
 
 /**
  * What was found in the folder the user picked, and which of it to add.
@@ -118,9 +123,11 @@ fun ScanFolderScreen(
     val visible = state.visibleRows
     val importing = state.importing
     val selected = state.selectedCount
-    // The picked folder's own name, which is also what a shelf made from it is
-    // called. Falls back to the generic label when the provider will not say.
-    val folderTitle = FolderScanner.folderName(treeUri) ?: stringResource(R.string.scan_folder_fallback)
+    val folderName = remember(treeUri) { FolderScanner.folderName(treeUri) }
+    val shelves by app.bookRepository.shelves.collectAsStateWithLifecycle()
+    val destination = state.shelfDestination
+    val available = destination !is ImportShelfDestination.Existing || shelves.any { it.id == destination.shelfId }
+    val canAdd = selected > 0 && importing == null && available && state.shelfNameValid
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -146,7 +153,7 @@ fun ScanFolderScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(bottomStart = 36.dp, bottomEnd = 36.dp))
-                    .background(scheme.surface)
+                    .background(Brush.verticalGradient(listOf(frog.headerTop, frog.headerBottom)))
                     // Same inset the library header takes, and for the same
                     // reason: measured whether or not the bar is on screen.
                     .padding(WindowInsets.statusBarsIgnoringVisibility.asPaddingValues())
@@ -164,8 +171,7 @@ fun ScanFolderScreen(
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = FolderScanner.folderName(treeUri)
-                                ?: stringResource(R.string.scan_folder_fallback),
+                            text = folderName ?: stringResource(R.string.scan_folder_fallback),
                             fontSize = 19.sp,
                             lineHeight = 23.sp,
                             fontWeight = FontWeight.Bold,
@@ -242,44 +248,12 @@ fun ScanFolderScreen(
                     val allTicked = visible.isNotEmpty() &&
                         visible.all { !it.selectable || it.selected }
 
-                    // One shelf question, asked once the walk is finished: with
-                    // subfolders it is "one shelf each", without them it is
-                    // "this folder as one shelf". Asking mid-walk would flip the
-                    // question under the user's thumb the moment a subfolder
-                    // turned up behind the root's own books.
-                    val subfolders = state.subfolders
-                    if (!state.scanning) {
-                        if (subfolders.isNotEmpty()) {
-                            ShelfSwitchRow(
-                                title = stringResource(R.string.scan_subfolder_shelves),
-                                subtitle = pluralStringResource(
-                                    R.plurals.scan_subfolder_count,
-                                    subfolders.size,
-                                    subfolders.size,
-                                ) + " · " + subfolders.joinToString("、"),
-                                checked = state.subfolderShelves,
-                                enabled = importing == null,
-                                onCheckedChange = { state.subfolderShelves = it },
-                                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp),
-                            )
-                        } else {
-                            ShelfSwitchRow(
-                                title = stringResource(R.string.scan_folder_shelf),
-                                subtitle = stringResource(R.string.scan_folder_shelf_subtitle, folderTitle),
-                                checked = state.folderShelf,
-                                enabled = importing == null,
-                                onCheckedChange = { state.folderShelf = it },
-                                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp),
-                            )
-                        }
-                    }
-
                     // The library's section header, to the pixel: uppercase
                     // label on the left, control on the right.
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 20.dp, end = 16.dp, top = SpaceBeforeHeading, bottom = SpaceAfterHeading),
+                            .padding(start = 20.dp, end = 16.dp, top = 18.dp, bottom = 10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -335,9 +309,8 @@ fun ScanFolderScreen(
                             ),
                             verticalArrangement = Arrangement.spacedBy(ConnectedCardGap),
                         ) {
-                            itemsIndexed(visible, key = { _, item -> item.id }) { index, row ->
+                            itemsIndexed(visible, key = { _, row -> row.id }) { index, row ->
                                 ScanRowCard(
-                                    modifier = Modifier.animateItem(),
                                     shape = connectedCardShape(index, visible.size),
                                     row = row,
                                     enabled = importing == null,
@@ -388,11 +361,21 @@ fun ScanFolderScreen(
                                 .clip(RoundedCornerShape(2.dp)),
                         )
                         Spacer(Modifier.height(12.dp))
+                    } else {
+                        ScanShelfPicker(
+                            destination = destination,
+                            folderName = folderName.orEmpty(),
+                            shelves = shelves,
+                            onSelect = state::chooseShelf,
+                            byFolder = state.byFolder,
+                            onSubfolders = if (state.rows.any { it.folder.isNotBlank() }) state::chooseSubfolders else null,
+                            modifier = Modifier.padding(bottom = 12.dp),
+                        )
                     }
                     MorphingButton(
                         onClick = {
                             haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                            state.addSelected(folderName = folderTitle) { added, failed ->
+                            state.addSelected { added, failed ->
                                 // Close on success and let the library report
                                 // it: the books are there now, and staying on a
                                 // list where every row says "already added"
@@ -402,8 +385,8 @@ fun ScanFolderScreen(
                                 if (failed == 0) onDismiss()
                             }
                         },
-                        enabled = selected > 0 && importing == null,
-                        color = if (selected > 0 && importing == null) scheme.primary else frog.chip,
+                        enabled = canAdd,
+                        color = if (canAdd) scheme.primary else frog.chip,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(52.dp),
@@ -418,7 +401,7 @@ fun ScanFolderScreen(
                             lineHeight = 14.sp,
                             fontWeight = FontWeight.ExtraBold,
                             letterSpacing = 1.sp,
-                            color = if (selected > 0 && importing == null) {
+                            color = if (canAdd) {
                                 scheme.onPrimary
                             } else {
                                 frog.ink2
@@ -440,95 +423,101 @@ fun ScanFolderScreen(
     }
 }
 
-/**
- * "File these books onto a shelf" — the scan's one optional decision.
- *
- * Styled like the settings switch rows (toggleable row, switch as the trailing
- * control) but compact, because it sits inside the dialog's own list column and
- * a 72dp setting row would push the books it is about off the screen. The caller
- * supplies the wording: subfolders, or the folder itself.
- */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ShelfSwitchRow(
-    title: String,
-    subtitle: String,
-    checked: Boolean,
-    enabled: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
+private fun ScanShelfPicker(
+    byFolder: Boolean,
+    onSubfolders: (() -> Unit)?,
+    destination: ImportShelfDestination?,
+    folderName: String,
+    shelves: List<Shelf>,
+    onSelect: (ImportShelfDestination?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val frog = LocalFrogColors.current
-    val scheme = MaterialTheme.colorScheme
-    val haptics = LocalHapticFeedback.current
+    var expanded by remember { mutableStateOf(false) }
+    val unnamedShelf = stringResource(R.string.shelf_unnamed)
+    val label = if (byFolder) stringResource(R.string.scan_subfolder_shelves) else when (destination) {
+        null -> stringResource(R.string.scan_shelf_none)
+        is ImportShelfDestination.New -> stringResource(R.string.scan_shelf_create)
+        is ImportShelfDestination.Existing -> shelves.firstOrNull { it.id == destination.shelfId }
+            ?.name?.ifBlank { unnamedShelf } ?: stringResource(R.string.scan_shelf_unavailable)
+    }
 
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(scheme.surfaceContainerHigh)
-            .toggleable(
-                value = checked,
-                enabled = enabled,
-                role = Role.Switch,
-                onValueChange = { value ->
-                    haptics.performHapticFeedback(
-                        if (value) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff,
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box {
+            OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = stringResource(R.string.scan_shelf_target, label),
+                    modifier = Modifier.weight(1f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Icon(Icons.Rounded.ArrowDropDown, contentDescription = null)
+            }
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+                containerColor = MaterialTheme.colorScheme.floatingSurface,
+                tonalElevation = 0.dp,
+            ) {
+                if (onSubfolders != null) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.scan_subfolder_shelves)) },
+                        onClick = { expanded = false; onSubfolders() },
                     )
-                    onCheckedChange(value)
-                },
-            )
-            .padding(start = 14.dp, end = 10.dp, top = 11.dp, bottom = 11.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Icon(
-            imageVector = Icons.Rounded.FolderOpen,
-            contentDescription = null,
-            tint = scheme.primary,
-            modifier = Modifier.size(20.dp),
-        )
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                fontSize = 13.5.sp,
-                lineHeight = 17.sp,
-                fontWeight = FontWeight.Medium,
-                color = frog.ink,
-            )
-            Text(
-                text = subtitle,
-                fontSize = 11.sp,
-                lineHeight = 15.sp,
-                color = frog.ink2,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+                }
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.scan_shelf_none)) },
+                    onClick = {
+                        expanded = false
+                        onSelect(null)
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.scan_shelf_create)) },
+                    onClick = {
+                        expanded = false
+                        onSelect(ImportShelfDestination.New((destination as? ImportShelfDestination.New)?.name ?: folderName))
+                    },
+                )
+                if (shelves.isNotEmpty()) HorizontalDivider()
+                shelves.forEach { shelf ->
+                    DropdownMenuItem(
+                        text = { Text(shelf.name.ifBlank { unnamedShelf }, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                        onClick = {
+                            expanded = false
+                            onSelect(ImportShelfDestination.Existing(shelf.id))
+                        },
+                    )
+                }
+            }
+        }
+        if (destination is ImportShelfDestination.New) {
+            OutlinedTextField(
+                value = destination.name,
+                onValueChange = { onSelect(ImportShelfDestination.New(it)) },
+                label = { Text(stringResource(R.string.scan_shelf_name)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
             )
         }
-        Switch(
-            checked = checked,
-            enabled = enabled,
-            onCheckedChange = null,
-        )
+        if (destination != null) {
+            Text(
+                text = stringResource(R.string.scan_shelf_duplicates),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+        }
     }
 }
 
-/**
- * One found book.
- *
- * The library's list row, down to the 20dp corner, the surfaceContainer fill,
- * the 48×72 cover at 10dp and the tiny letterspaced meta line — with the
- * progress fill swapped for a selection state, because that is the one thing
- * this list is for.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ScanRowCard(
+    shape: RoundedCornerShape,
     row: ScanRow,
     enabled: Boolean,
     onToggle: () -> Unit,
-    modifier: Modifier,
-    shape: RoundedCornerShape,
     onRetry: () -> Unit,
 ) {
     val frog = LocalFrogColors.current
@@ -536,10 +525,10 @@ private fun ScanRowCard(
     val failed = row.state == ScanRowState.FAILED
 
     Box(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxWidth()
-            .connectedCard(scheme, shape)
-            .then(if (row.selected) Modifier.background(scheme.secondaryContainer) else Modifier)
+            .clip(shape)
+            .background(if (row.selected) frog.folder else scheme.surfaceContainer)
             .clickable(enabled = enabled && row.selectable, onClick = onToggle),
     ) {
         Row(

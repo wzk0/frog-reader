@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pdf_note_write_error">摘录已保存，但没能写回 PDF 文件。</string>
+    <string name="pdf_note_edit">编辑笔记</string>
+    <string name="pdf_note_save">保存</string>
+    <string name="pdf_note_open">打开笔记：%1$s</string>
+</resources>

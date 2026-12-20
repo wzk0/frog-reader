@@ -13,11 +13,20 @@ import java.util.UUID
 
 internal data class BookTransferFormat(val extension: String, val mimeType: String)
 
-internal fun bookTransferFormat(format: BookFormat, nativeLabel: String?): BookTransferFormat = when (format) {
+internal fun bookTransferFormat(
+    format: BookFormat,
+    nativeLabel: String?,
+    zippedFb2: Boolean = false,
+): BookTransferFormat = when (format) {
+    BookFormat.PDF -> BookTransferFormat("pdf", "application/pdf")
     BookFormat.TXT -> BookTransferFormat("txt", "text/plain")
     BookFormat.MD -> BookTransferFormat("md", "text/markdown")
     BookFormat.EPUB -> BookTransferFormat("epub", "application/epub+zip")
-    BookFormat.FB2 -> BookTransferFormat("fb2", "application/x-fictionbook+xml")
+    BookFormat.FB2 -> if (zippedFb2) {
+        BookTransferFormat("fb2.zip", "application/zip")
+    } else {
+        BookTransferFormat("fb2", "application/x-fictionbook+xml")
+    }
     BookFormat.MOBI -> when (nativeLabel) {
         "AZW3" -> BookTransferFormat("azw3", "application/vnd.amazon.mobi8-ebook")
         "PalmDOC" -> BookTransferFormat("prc", "application/x-mobipocket-ebook")
@@ -45,16 +54,18 @@ internal data class SharedBookFile(val file: File, val mimeType: String, val tit
 /** Shares a separate snapshot, so later edits/removal cannot change an attachment being sent. */
 internal object BookSharing {
     suspend fun prepare(repository: BookRepository, cacheDir: File, bookId: String): SharedBookFile = withContext(Dispatchers.IO) {
-        val book = repository.bookById(bookId) ?: throw IOException("这本书已不存在。")
-        val source = repository.bookFileFor(book) ?: throw IOException("书籍文件已丢失.")
+        val book = repository.ensurePdfAnnotations(bookId) ?: throw IOException("Book no longer exists.")
+        val source = repository.bookFileFor(book) ?: throw IOException("Book file is missing.")
         val nativeLabel = runCatching { repository.metadataFileInfo(book).label }.getOrNull()
-        val format = bookTransferFormat(book.format, nativeLabel)
+        val zippedFb2 = book.format == BookFormat.FB2 &&
+            com.example.frogreader.data.parser.BookParsers.isZippedFb2(source)
+        val format = bookTransferFormat(book.format, nativeLabel, zippedFb2 = zippedFb2)
         val root = File(cacheDir, "shared-books").apply { mkdirs() }
         // Keep recent attachments available to receivers; reclaim only old share snapshots.
         val cutoff = System.currentTimeMillis() - 7L * 24 * 60 * 60 * 1000
         root.listFiles()?.filter { it.isDirectory && it.lastModified() < cutoff }?.forEach { it.deleteRecursively() }
         val directory = File(root, UUID.randomUUID().toString())
-        if (!directory.mkdirs()) throw IOException("无法准备书籍副本。")
+        if (!directory.mkdirs()) throw IOException("Could not prepare a book copy.")
         try {
             val file = File(directory, bookTransferName(book.title, format))
             source.inputStream().use { input -> file.outputStream().use { input.copyTo(it) } }

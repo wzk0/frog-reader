@@ -210,7 +210,7 @@ private fun TodayProgress(activity: ReadingActivity, goalMinutes: Int) {
 
 @Composable
 private fun WeekReadingDays(days: List<ReadingDay>, compact: Boolean) {
-    val locale = Locale.ENGLISH
+    val locale = readingLogUiLocale()
     val cellHeight = if (compact) 28.dp else 32.dp
     val scheme = MaterialTheme.colorScheme
     Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -232,7 +232,7 @@ private fun WeekReadingDays(days: List<ReadingDay>, compact: Boolean) {
                     Box(Modifier.fillMaxWidth().height(cellHeight * day.fraction).align(Alignment.BottomCenter)
                         .background(scheme.primary.copy(alpha = if (day.fraction >= 1f) 1f else 0.28f)))
                 }
-                Text(day.date.dayOfWeek.getDisplayName(TextStyle.SHORT, locale).uppercase(locale),
+                Text(day.date.dayOfWeek.getDisplayName(TextStyle.NARROW, locale),
                     style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant, maxLines = 1)
             }
         }

@@ -142,7 +142,7 @@ fun ReadingLogCameraScreen(onBack: () -> Unit, onCaptured: (Uri) -> Unit) {
                             drawLine(guide, Offset(0f, size.height * part / 3f), Offset(size.width, size.height * part / 3f), 1.dp.toPx())
                         }
                     }
-                    if (!streaming) CircularProgressIndicator()
+                    if (!streaming) ProfileLoadingIndicator()
                 } else Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     Icon(Icons.Rounded.CameraAlt, null, Modifier.size(40.dp), tint = scheme.primary)
                     Text(stringResource(if (error) R.string.reading_log_camera_error else R.string.reading_log_camera_permission), style = MaterialTheme.typography.bodyMedium)

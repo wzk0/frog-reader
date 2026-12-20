@@ -222,7 +222,10 @@ internal fun LibraryItemMenu(
                         label = stringResource(
                             when (mode) {
                                 ShelfSortMode.FOLLOW_LIBRARY -> R.string.shelf_sort_follow_library
-                                ShelfSortMode.RECENT -> R.string.library_sort_recent
+                                ShelfSortMode.LAST_READ -> R.string.shelf_sort_last_read
+                                ShelfSortMode.TITLE -> R.string.shelf_sort_title
+                                ShelfSortMode.AUTHOR -> R.string.shelf_sort_author
+                                ShelfSortMode.DATE_ADDED -> R.string.shelf_sort_date_added
                                 ShelfSortMode.FILENAME -> R.string.library_sort_filename
                                 ShelfSortMode.FOLDER -> R.string.library_sort_folder
                             },
@@ -521,5 +524,4 @@ private fun SheetRow(
             }
         }
     }
-    Spacer(Modifier.height(4.dp))
 }

@@ -22,6 +22,8 @@ import com.example.frogreader.data.model.ReadingProgress
 import com.example.frogreader.data.model.ReadingStatus
 import com.example.frogreader.data.model.Shelf
 import com.example.frogreader.ui.library.LibraryScreen
+import com.example.frogreader.ui.library.libraryBackdrop
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import com.example.frogreader.ui.library.LibraryViewModel
 import com.example.frogreader.ui.nav.NavTab
 import com.example.frogreader.ui.theme.FrogReaderTheme
@@ -53,15 +55,11 @@ private fun LargeTextLibraryChromePreview() = LibraryChrome(AppTheme.WHITE, expa
 @Preview(name = "Library · list", widthDp = 393, heightDp = 852, showSystemUi = true)
 @Preview(name = "Library · list · large text", widthDp = 360, heightDp = 800, showSystemUi = true, fontScale = 1.5f)
 @Composable
-private fun FixedHeightListLibraryChromePreview() = LibraryChrome(AppTheme.WHITE, expanded = false, mode = LibraryViewMode.LIST)
+private fun ListLibraryChromePreview() = LibraryChrome(AppTheme.WHITE, expanded = false, mode = LibraryViewMode.LIST)
 
 @Preview(name = "Beige · library grid", widthDp = 393, heightDp = 882, showSystemUi = true)
 @Composable
 private fun BeigeLibraryChromePreview() = LibraryChrome(AppTheme.SEPIA, expanded = false)
-
-@Preview(name = "Beige · profile selected", widthDp = 393, heightDp = 882, showSystemUi = true)
-@Composable
-private fun BeigeProfileDockPreview() = LibraryChrome(AppTheme.SEPIA, expanded = false, selectedTab = NavTab.PROFILE)
 
 @Preview(name = "Beige · library list", widthDp = 393, heightDp = 882, showSystemUi = true)
 @Preview(name = "Beige · library list · large text", widthDp = 360, heightDp = 800, showSystemUi = true, fontScale = 1.5f)
@@ -82,7 +80,7 @@ private fun BeigeLargeTextLibraryChromePreview() = LibraryChrome(AppTheme.SEPIA,
 private fun FirstPageHeroPreview() = LibraryChrome(
     AppTheme.WHITE, expanded = false,
     heroTitle = "Alice’s Adventures in Wonderland", heroAuthor = "Lewis Carroll",
-    heroProgress = ReadingProgress(pagesLeftInChapter = 1),
+    heroProgress = ReadingProgress(fraction = 0.21f, chapterFraction = 0.94f, pagesLeftInChapter = 1),
 )
 
 @Preview(name = "Hero · completed · read again", widthDp = 393, heightDp = 852, showSystemUi = true)
@@ -91,7 +89,7 @@ private fun FirstPageHeroPreview() = LibraryChrome(
 private fun CompletedHeroPreview() = LibraryChrome(
     AppTheme.WHITE, expanded = false,
     heroTitle = "Alice’s Adventures in Wonderland", heroAuthor = "Lewis Carroll",
-    heroProgress = ReadingProgress(fraction = 1f, pagesLeftInChapter = 0),
+    heroProgress = ReadingProgress(fraction = 1f, chapterFraction = 1f, pagesLeftInChapter = 0),
     heroStatus = ReadingStatus.FINISHED,
 )
 
@@ -161,10 +159,9 @@ private fun LibraryChrome(
     mode: LibraryViewMode = LibraryViewMode.GRID,
     heroTitle: String = "The Time Machine",
     heroAuthor: String? = "H. G. Wells",
-    heroProgress: ReadingProgress = ReadingProgress(fraction = 0.84f),
+    heroProgress: ReadingProgress = ReadingProgress(fraction = 0.84f, chapterFraction = 0.37f, pagesLeftInChapter = 8),
     heroStatus: ReadingStatus = ReadingStatus.READING,
     previewColorScheme: ColorScheme? = null,
-    selectedTab: NavTab = NavTab.LIBRARY,
 ) {
     val viewModel = remember(mode, heroTitle, heroAuthor, heroProgress, heroStatus) {
         LibraryViewModel(PreviewLibraryRepository(heroTitle, heroAuthor, heroProgress, heroStatus)).apply { setViewMode(mode) }
@@ -173,9 +170,9 @@ private fun LibraryChrome(
     val content: @Composable () -> Unit = {
         FrogMainScaffold(
             navigationVisible = true,
-            selectedTab = selectedTab,
+            selectedTab = NavTab.LIBRARY,
             onTabSelected = {},
-            importVisible = selectedTab == NavTab.LIBRARY,
+            importVisible = true,
             importing = false,
             importExpanded = menuExpanded,
             onImportExpandedChange = { menuExpanded = it },
@@ -183,7 +180,10 @@ private fun LibraryChrome(
             onScanFolder = {},
             onNewShelf = {},
         ) { padding ->
-            LibraryScreen(viewModel = viewModel, contentPadding = padding)
+            val grid = rememberLazyGridState()
+            androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.libraryBackdrop(grid) { 0f }) {
+                LibraryScreen(viewModel = viewModel, contentPadding = padding, gridState = grid)
+            }
         }
     }
     FrogReaderTheme(theme) {
@@ -237,4 +237,12 @@ private class PreviewLibraryRepository(
     override suspend fun cleanOrphanCaches() = Unit
     override suspend fun loadContent(book: Book): BookContent = error("Preview has no book files")
     override fun coverFileFor(book: Book) = null
+}
+
+@Preview(name = "删除书架", widthDp = 360, heightDp = 600)
+@Composable
+private fun ShelfDeletionPreview() {
+    FrogReaderTheme(AppTheme.WHITE) {
+        com.example.frogreader.ui.library.DeleteShelfSheet({}, {}, {})
+    }
 }

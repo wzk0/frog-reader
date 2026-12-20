@@ -1,20 +1,28 @@
 package com.example.frogreader.ui.profile
 
+import com.example.frogreader.ui.components.FlatDropdownMenu
+import com.example.frogreader.ui.components.FlatMenuItem
 import com.example.frogreader.ui.components.FrogTextFieldShape
-import com.example.frogreader.ui.components.rememberPredictiveBackMotion
-import com.example.frogreader.ui.components.SpaceAfterHeading
-import com.example.frogreader.ui.components.cardSurface
-import com.example.frogreader.ui.components.connectedCardShape
-import com.example.frogreader.ui.components.ConnectedCardGap
+import android.content.Context
+import android.os.Build
+import android.text.InputFilter
+import android.text.InputType
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.view.inputmethod.EditorInfo
+import android.widget.EditText
 import com.example.frogreader.ui.components.FrogSnackbarHost
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import com.example.frogreader.ui.components.connectedCardShape
+import com.example.frogreader.ui.components.ConnectedCardGap
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.scrollBy
@@ -25,26 +33,22 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.automirrored.rounded.Notes
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
-import com.example.frogreader.ui.components.FlatDropdownMenu as DropdownMenu
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.focus.FocusDirection
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -54,7 +58,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -65,12 +69,13 @@ import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.zIndex
+import androidx.core.view.SoftwareKeyboardControllerCompat
+import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.frogreader.R
@@ -86,6 +91,9 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import java.io.File
+import kotlin.math.abs
+
+private val COLLAPSE_WHITESPACE = Regex("\\s+")
 
 @Composable
 fun ReadingQueueScreen(onBack: () -> Unit, onOpenBook: (String) -> Unit,
@@ -235,12 +243,14 @@ internal fun ReadingQueueContent(
     DisposableEffect(drag) {
         onDispose { if (drag.id != null) { drag.stop(); currentActions.endDrag(true) } }
     }
-    val backMotion = rememberPredictiveBackMotion(!busy && (editor != null || drag.id != null)) {
-        if (drag.id != null) { drag.stop(); actions.endDrag(true) } else closeEditor()
+    BackHandler(busy || editor != null || drag.id != null) {
+        when {
+            busy -> Unit
+            drag.id != null -> { drag.stop(); actions.endDrag(true) }
+            else -> closeEditor()
+        }
     }
-    BackHandler(busy) { }
     Scaffold(
-        modifier = backMotion,
         containerColor = colors.surface,
         topBar = {
             TopAppBar(
@@ -273,14 +283,14 @@ internal fun ReadingQueueContent(
         floatingActionButtonPosition = FabPosition.End,
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
-            if (!ready) CircularProgressIndicator(Modifier.align(Alignment.Center))
+            if (!ready) ProfileLoadingIndicator(Modifier.align(Alignment.Center))
             else LazyColumn(
                 state = list, modifier = Modifier.fillMaxSize(), userScrollEnabled = drag.id == null,
-                contentPadding = PaddingValues(16.dp, SpaceAfterHeading, 16.dp, 96.dp),
+                contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 96.dp),
                 verticalArrangement = Arrangement.spacedBy(ConnectedCardGap),
             ) {
                 item("queue-label") {
-                    FlowRow(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = SpaceAfterHeading - ConnectedCardGap),
+                    FlowRow(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(stringResource(R.string.reading_queue_up_next), Modifier.padding(end = 8.dp),
@@ -301,9 +311,8 @@ internal fun ReadingQueueContent(
                     }
                 }
                 itemsIndexed(entries, key = { _, entry -> entry.id }, contentType = { _, _ -> "reading_intention" }) { index, entry ->
-                    val rowShape = connectedCardShape(index, entries.size)
                     val held = drag.id == entry.id
-                    val lift by animateFloatAsState(if (held) 1f else 0f, spring(stiffness = 650f), label = "card lift")
+                    val liftState = animateFloatAsState(if (held) 1f else 0f, spring(stiffness = 650f), label = "card lift")
                     // Store the last painted viewport position without scheduling recomposition per frame.
                     val paintedTop = remember { floatArrayOf(Float.NaN) }
                     val releaseTop = remember(held) {
@@ -321,7 +330,10 @@ internal fun ReadingQueueContent(
                                 returning = false
                             }
                     }
-                    val swipe = remember(entry.id, entry.updatedAtMillis) {
+                    val elevated by remember(held, releaseTop) {
+                        derivedStateOf { held || returning || liftState.value > 0f }
+                    }
+                    val swipe = remember(entry.id) {
                         SwipeToDismissBoxState(SwipeToDismissBoxValue.Settled, positionalThreshold = { it * .4f })
                     }
                     var swipeHandled by remember(swipe) { mutableStateOf(false) }
@@ -336,8 +348,9 @@ internal fun ReadingQueueContent(
                         }
                     }
                     Box(Modifier.animateItem(placementSpec = if (held || returning) null else spring(stiffness = 650f))
-                        .zIndex(if (held || returning || lift > 0f) 1f else 0f)
+                        .zIndex(if (elevated) 1f else 0f)
                         .graphicsLayer {
+                            val lift = liftState.value
                             val slot = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == entry.id }?.offset
                             // Read the current layout in the layer phase. Even snap() in
                             // animateFloatAsState lags behind remeasurement by a frame during a swap.
@@ -348,7 +361,8 @@ internal fun ReadingQueueContent(
                             }
                             if (slot != null) paintedTop[0] = slot + translationY
                             scaleX = 1f + .012f * lift; scaleY = 1f + .012f * lift
-                        }.animateContentSize(spring(stiffness = 650f))) {
+                            shape = connectedCardShape(index, entries.size)
+                        }) {
                         SwipeToDismissBox(
                             state = swipe,
                             gesturesEnabled = controlsEnabled,
@@ -369,7 +383,12 @@ internal fun ReadingQueueContent(
                             backgroundContent = {
                                 val reading = swipe.dismissDirection == SwipeToDismissBoxValue.StartToEnd
                                 val foreground = if (reading) colors.onPrimaryContainer else colors.onErrorContainer
-                                Row(Modifier.fillMaxSize().clip(rowShape)
+                                Row(Modifier.fillMaxSize()
+                                    .graphicsLayer {
+                                        val offset = try { swipe.requireOffset() } catch (_: IllegalStateException) { 0f }
+                                        alpha = if (abs(offset) > 0.5f) 1f else 0f
+                                    }
+                                    .clip(connectedCardShape(index, entries.size))
                                     .background(if (reading) colors.primaryContainer else colors.errorContainer)
                                     .padding(horizontal = 22.dp), verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = if (reading) Arrangement.Start else Arrangement.End) {
@@ -421,10 +440,13 @@ internal fun ReadingQueueContent(
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
                 .imePadding()
                 .then(if (opensWithKeyboard) Modifier.drawWithContent {
-                    // Draw at full opacity without a compositing layer. A graphicsLayer
-                    // with alpha < 1 would clip the Surface shifted by Material's anchors,
-                    // producing a gap above the keyboard and cutting off the footer.
+                    // Draw at full opacity without a compositing layer while waiting on IME.
+                    // Only the non-IME fallback applies a short fade-in when alpha < 1f.
                     if (sheetEntrance.visible) drawContent()
+                }.graphicsLayer {
+                    if (sheetEntrance.visible && sheetEntrance.alpha < 1f) {
+                        alpha = sheetEntrance.alpha
+                    }
                 } else Modifier),
             contentWindowInsets = {
                 WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
@@ -484,11 +506,12 @@ private fun ReadingQueueCard(
     val coverBook = remember(entry) { entry.attachment ?: Book(entry.id, entry.title, entry.author,
         BookFormat.EPUB, addedAtMillis = entry.createdAtMillis) }
     // Whitespace cannot turn a short note into a very tall card. The saved text stays untouched.
-    val displayNote = remember(entry.note) { entry.note.replace(Regex("\\s+"), " ").trim() }
+    val displayNote = remember(entry.note) { entry.note.replace(COLLAPSE_WHITESPACE, " ").trim() }
     Surface(
         onClick = onEdit, enabled = enabled || held,
         shape = connectedCardShape(index, count),
-        color = if (held) colors.secondaryContainer else colors.cardSurface,
+        color = colors.surfaceContainer,
+        border = if (held) BorderStroke(1.5.dp, colors.primary) else null,
         modifier = Modifier.fillMaxWidth().onGloballyPositioned { cardTop = it.positionInRoot().y }.semantics {
             stateDescription = position
             customActions = buildList {
@@ -534,16 +557,19 @@ private fun ReadingQueueCard(
                         IconButton(onClick = { menu = true }, enabled = enabled, modifier = Modifier.size(48.dp)) {
                             Icon(Icons.Rounded.MoreVert, stringResource(R.string.reading_queue_more), Modifier.size(20.dp).offset(x = 4.dp))
                         }
-                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                            DropdownMenuItem(text = { Text(stringResource(R.string.reading_queue_edit)) },
-                                leadingIcon = { Icon(Icons.Rounded.Edit, null) }, onClick = { menu = false; onEdit() })
-                            DropdownMenuItem(text = { Text(readAction) },
-                                leadingIcon = { Icon(if (hasFile) Icons.AutoMirrored.Rounded.MenuBook else Icons.Rounded.AttachFile, null) },
+                        FlatDropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = colors.floatingSurface) {
+                            FlatMenuItem(
+                                icon = Icons.Rounded.Edit, label = stringResource(R.string.reading_queue_edit),
+                                onClick = { menu = false; onEdit() })
+                            FlatMenuItem(
+                                icon = if (hasFile) Icons.AutoMirrored.Rounded.MenuBook else Icons.Rounded.AttachFile, label = readAction,
                                 onClick = { menu = false; if (hasFile) onRead() else onFile() })
-                            if (hasFile) DropdownMenuItem(text = { Text(stringResource(R.string.reading_queue_replace_file)) },
-                                leadingIcon = { Icon(Icons.Rounded.AttachFile, null) }, onClick = { menu = false; onFile() })
-                            DropdownMenuItem(text = { Text(remove, color = colors.error) },
-                                leadingIcon = { Icon(Icons.Rounded.DeleteOutline, null, tint = colors.error) },
+                            if (hasFile) FlatMenuItem(
+                                icon = Icons.Rounded.AttachFile, label = stringResource(R.string.reading_queue_replace_file),
+                                onClick = { menu = false; onFile() })
+                            FlatMenuItem(
+                                icon = Icons.Rounded.DeleteOutline, label = remove,
+                                tint = colors.error, textColor = colors.error,
                                 onClick = { menu = false; onDelete() })
                         }
                     }
@@ -578,16 +604,9 @@ internal fun ReadingQueueEditorForm(
     autoFocusTitle: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
-    val focus = LocalFocusManager.current
-    val keyboard = LocalSoftwareKeyboardController.current
-    val titleFocusRequester = remember { FocusRequester() }
-    LaunchedEffect(autoFocusTitle) {
-        // Request input immediately; the sheet's entrance follows the resulting IME frames.
-        if (autoFocusTitle) {
-            titleFocusRequester.requestFocus()
-            keyboard?.show()
-        }
-    }
+    val titleId = remember { View.generateViewId() }
+    val authorId = remember { View.generateViewId() }
+    val noteId = remember { View.generateViewId() }
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(if (editor.id == null) R.string.reading_queue_add else R.string.reading_queue_edit),
@@ -601,20 +620,17 @@ internal fun ReadingQueueEditorForm(
             Text(stringResource(R.string.reading_queue_editor_hint),
                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             ReadingQueueEditorField(value = editor.title,
-                onValueChange = { actions.change(it.take(ReadingQueueEntry.TITLE_LIMIT), null, null) },
+                onValueChange = { actions.change(it, null, null) },
                 enabled = !busy, label = stringResource(R.string.reading_queue_title),
-                icon = Icons.AutoMirrored.Rounded.MenuBook, modifier = Modifier.focusRequester(titleFocusRequester),
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Next),
-                keyboardActions = KeyboardActions(onNext = { focus.moveFocus(FocusDirection.Next) }))
+                icon = Icons.AutoMirrored.Rounded.MenuBook, id = titleId, nextId = authorId,
+                softLimit = ReadingQueueEntry.TITLE_LIMIT, autoFocus = autoFocusTitle)
             ReadingQueueEditorField(value = editor.author,
-                onValueChange = { actions.change(null, it.take(ReadingQueueEntry.AUTHOR_LIMIT), null) },
+                onValueChange = { actions.change(null, it, null) },
                 enabled = !busy, label = stringResource(R.string.reading_queue_author), icon = Icons.Rounded.PersonOutline,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
-                keyboardActions = KeyboardActions(onNext = { focus.moveFocus(FocusDirection.Next) }))
-            ReadingQueueEditorField(value = editor.note, onValueChange = {
-                // Reject additional characters without truncating an older, longer note on its first edit.
-                if (it.length <= maxOf(ReadingQueueEntry.NOTE_LIMIT, editor.note.length)) actions.change(null, null, it)
-            }, enabled = !busy, singleLine = false, minLines = 2, maxLines = 4,
+                id = authorId, nextId = noteId, softLimit = ReadingQueueEntry.AUTHOR_LIMIT,
+                capitalization = InputType.TYPE_TEXT_FLAG_CAP_WORDS)
+            ReadingQueueEditorField(value = editor.note, onValueChange = { actions.change(null, null, it) },
+                enabled = !busy, id = noteId, softLimit = ReadingQueueEntry.NOTE_LIMIT, singleLine = false,
                 label = stringResource(R.string.reading_queue_note), icon = Icons.AutoMirrored.Rounded.Notes,
                 errorMessage = if (!editor.noteValid)
                     pluralStringResource(R.plurals.reading_queue_legacy_note, ReadingQueueEntry.NOTE_LIMIT, ReadingQueueEntry.NOTE_LIMIT) else null,
@@ -625,7 +641,7 @@ internal fun ReadingQueueEditorForm(
                         Text("${editor.note.length} / ${ReadingQueueEntry.NOTE_LIMIT}", Modifier.fillMaxWidth(),
                             textAlign = androidx.compose.ui.text.style.TextAlign.End)
                     }
-                }, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))
+                })
             if (editor.failed) Text(stringResource(R.string.reading_queue_save_failed),
                 color = colors.error, style = MaterialTheme.typography.bodySmall)
         }
@@ -638,46 +654,156 @@ internal fun ReadingQueueEditorForm(
 @Composable
 private fun ReadingQueueEditorField(
     value: String, onValueChange: (String) -> Unit, label: String, icon: ImageVector,
-    modifier: Modifier = Modifier, enabled: Boolean = true, singleLine: Boolean = true,
-    minLines: Int = 1, maxLines: Int = 1, errorMessage: String? = null,
+    id: Int, softLimit: Int, enabled: Boolean, nextId: Int = View.NO_ID, autoFocus: Boolean = false,
+    singleLine: Boolean = true, capitalization: Int = InputType.TYPE_TEXT_FLAG_CAP_SENTENCES,
+    errorMessage: String? = null,
     supportingText: @Composable (() -> Unit)? = null,
-    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
-    keyboardActions: KeyboardActions = KeyboardActions.Default,
 ) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        modifier = modifier.fillMaxWidth().semantics {
-            if (errorMessage != null) error(errorMessage)
-        },
-        enabled = enabled,
-        label = { Text(label) },
-        leadingIcon = { Icon(icon, contentDescription = null) },
-        supportingText = supportingText,
-        isError = errorMessage != null,
-        singleLine = singleLine,
-        minLines = minLines,
-        maxLines = maxLines,
-        shape = FrogTextFieldShape,
-        keyboardOptions = keyboardOptions,
-        keyboardActions = keyboardActions,
-    )
+    val colors = MaterialTheme.colorScheme
+    val typography = MaterialTheme.typography
+    val density = LocalDensity.current
+    val updateValue by rememberUpdatedState(onValueChange)
+    var focused by remember { mutableStateOf(false) }
+    val accent = when {
+        !enabled -> colors.onSurfaceVariant
+        errorMessage != null -> colors.error
+        focused -> colors.primary
+        else -> colors.onSurfaceVariant
+    }
+    val shape = FrogTextFieldShape
+    Column(Modifier.fillMaxWidth()) {
+        Box(Modifier.fillMaxWidth().background(colors.surfaceContainer, shape)
+            .border(1.5.dp, if (enabled && (focused || errorMessage != null)) accent else Color.Transparent, shape)
+            .semantics { if (errorMessage != null) error(errorMessage) }) {
+            // Native editors hand off the window's IME directly when focus moves to another field.
+            AndroidView(
+                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                factory = { context ->
+                    ReadingQueueEditText(context, softLimit, singleLine).apply {
+                        this.id = id
+                        background = null
+                        includeFontPadding = false
+                        gravity = Gravity.TOP or Gravity.START
+                        setSingleLine(singleLine)
+                        setRawInputType(InputType.TYPE_CLASS_TEXT or capitalization or
+                            if (singleLine) 0 else InputType.TYPE_TEXT_FLAG_MULTI_LINE)
+                        if (!singleLine) { minLines = 2; maxLines = 4 }
+                        nextFocusForwardId = nextId
+                        if (nextId != View.NO_ID) {
+                            imeOptions = EditorInfo.IME_ACTION_NEXT
+                            setOnEditorActionListener { view, action, _ ->
+                                action == EditorInfo.IME_ACTION_NEXT &&
+                                    view.rootView.findViewById<View>(nextId)?.requestFocus() == true
+                            }
+                        }
+                        onFocusChangeListener = View.OnFocusChangeListener { _, hasFocus -> focused = hasFocus }
+                        doAfterTextChanged { if (!applyingDraft) updateValue(it.toString()) }
+                        if (autoFocus) post { focusAndShowKeyboard() }
+                    }
+                },
+                update = { input ->
+                    input.contentDescription = label
+                    input.isEnabled = enabled
+                    input.updateDraft(value)
+                    with(density) {
+                        input.setTextSize(TypedValue.COMPLEX_UNIT_PX, typography.bodyLarge.fontSize.toPx())
+                        input.setPaddingRelative(52.dp.roundToPx(),
+                            (8.dp + typography.bodySmall.lineHeight.toDp()).roundToPx(),
+                            16.dp.roundToPx(), 8.dp.roundToPx())
+                    }
+                    input.setTextColor(colors.onSurface.toArgb())
+                    if (Build.VERSION.SDK_INT >= 29) {
+                        input.textCursorDrawable?.setTint((if (errorMessage != null) colors.error else colors.primary).toArgb())
+                    }
+                },
+            )
+            Icon(icon, null, Modifier.align(Alignment.CenterStart).padding(start = 16.dp).size(24.dp), tint = accent)
+            Text(label, Modifier.align(Alignment.TopStart).padding(start = 52.dp, top = 8.dp)
+                .clearAndSetSemantics {}, style = typography.bodySmall, color = accent)
+        }
+        if (supportingText != null) {
+            ProvideTextStyle(MaterialTheme.typography.bodySmall) {
+                CompositionLocalProvider(LocalContentColor provides
+                    if (errorMessage != null) colors.error else colors.onSurfaceVariant) {
+                    Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp)) {
+                        supportingText()
+                    }
+                }
+            }
+        }
+    }
+}
+
+private class ReadingQueueEditText(context: Context, limit: Int, singleLine: Boolean) : EditText(context) {
+    var applyingDraft = false
+        private set
+    private var showKeyboardOnWindowFocus = false
+
+    init {
+        val singleLineLimit = InputFilter.LengthFilter(limit)
+        filters = arrayOf(InputFilter { source, start, end, dest, dstart, dend ->
+            when {
+                applyingDraft -> null
+                singleLine -> singleLineLimit.filter(source, start, end, dest, dstart, dend)
+                // Let an existing long note shrink without truncating it or letting it grow.
+                dest.length - (dend - dstart) + (end - start) > maxOf(limit, dest.length) ->
+                    dest.subSequence(dstart, dend)
+                else -> null
+            }
+        })
+    }
+
+    fun updateDraft(value: String) {
+        if (value.contentEquals(text)) return
+        applyingDraft = true
+        try {
+            setText(value)
+            setSelection(value.length)
+        } finally {
+            applyingDraft = false
+        }
+    }
+
+    fun focusAndShowKeyboard() {
+        if (requestFocus()) {
+            if (hasWindowFocus()) showKeyboard() else showKeyboardOnWindowFocus = true
+        }
+    }
+
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        if (hasWindowFocus && showKeyboardOnWindowFocus) {
+            showKeyboardOnWindowFocus = false
+            showKeyboard()
+        }
+    }
+
+    private fun showKeyboard() {
+        post {
+            if (isFocused) SoftwareKeyboardControllerCompat(this).show()
+        }
+    }
 }
 
 @Composable
 private fun ReadingQueueEditorActions(editor: ReadingQueueEditor, busy: Boolean, actions: ReadingQueueActions) {
     val colors = MaterialTheme.colorScheme
     val focus = LocalFocusManager.current
+    val view = LocalView.current
     val attached = editor.attachment?.takeIf { it.fileName != null }
     var attachmentMenu by remember(attached) { mutableStateOf(false) }
-    val pickFile = { focus.clearFocus(); actions.pickFile(null) }
+    val endTextInput = {
+        SoftwareKeyboardControllerCompat(view).hide()
+        focus.clearFocus()
+    }
+    val pickFile = { endTextInput(); actions.pickFile(null) }
     val attachButton: @Composable (Modifier) -> Unit = { modifier ->
         Box(modifier) {
             OutlinedButton(
                 onClick = { if (attached == null) pickFile() else attachmentMenu = true },
                 enabled = !busy,
                 modifier = Modifier.fillMaxSize(),
-                shape = RoundedCornerShape(18.dp),
+                shape = CircleShape,
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
             ) {
                 Icon(Icons.Rounded.AttachFile, null, Modifier.size(20.dp))
@@ -685,26 +811,27 @@ private fun ReadingQueueEditorActions(editor: ReadingQueueEditor, busy: Boolean,
                 Text(if (attached == null) stringResource(R.string.reading_queue_add_file)
                     else stringResource(R.string.reading_queue_file_attached, attached.format.name))
             }
-            DropdownMenu(expanded = attachmentMenu && !busy, onDismissRequest = { attachmentMenu = false }) {
+            FlatDropdownMenu(expanded = attachmentMenu && !busy, onDismissRequest = { attachmentMenu = false },
+                containerColor = colors.floatingSurface) {
                 Text(attached?.title.orEmpty(), Modifier.widthIn(max = 280.dp).padding(horizontal = 16.dp, vertical = 8.dp),
                     style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(stringResource(R.string.reading_queue_file_private),
                     Modifier.widthIn(max = 280.dp).padding(horizontal = 16.dp, vertical = 4.dp),
                     style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                DropdownMenuItem(text = { Text(stringResource(R.string.reading_queue_replace_file)) },
-                    leadingIcon = { Icon(Icons.Rounded.AttachFile, null) },
+                FlatMenuItem(
+                    icon = Icons.Rounded.AttachFile, label = stringResource(R.string.reading_queue_replace_file),
                     onClick = { attachmentMenu = false; pickFile() })
                 if (attached != editor.originalAttachment) {
-                    DropdownMenuItem(text = { Text(stringResource(R.string.reading_queue_remove_file)) },
-                        leadingIcon = { Icon(Icons.Rounded.Close, null) },
+                    FlatMenuItem(
+                        icon = Icons.Rounded.Close, label = stringResource(R.string.reading_queue_remove_file),
                         onClick = { attachmentMenu = false; actions.removeDraftFile() })
                 }
             }
         }
     }
     val saveButton: @Composable (Modifier) -> Unit = { modifier ->
-        Button(onClick = { focus.clearFocus(); actions.save() }, enabled = editor.valid && !busy,
-            shape = RoundedCornerShape(18.dp), modifier = modifier,
+        Button(onClick = { endTextInput(); actions.save() }, enabled = editor.valid && !busy,
+            shape = CircleShape, modifier = modifier,
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp)) {
             if (busy) { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)) }
             Text(stringResource(if (editor.id == null) R.string.reading_queue_add else R.string.edit_save))

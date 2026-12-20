@@ -70,16 +70,16 @@ class StagedImport internal constructor(
     val format: BookFormat,
     val title: String,
     val author: String?,
-    /** Original file name; becomes the book's `sourceName`. */
-    val sourceName: String? = null,
-    /** Folder the file came from; becomes the book's `sourceFolder`. */
-    val sourceFolder: String? = null,
     val contentHash: String,
     val sizeBytes: Long,
     /** Cover art from the file itself; null when it has none. */
     val coverBytes: ByteArray?,
     /** What the library already holds that this looks like, if anything. */
     val duplicateOf: DuplicateOf?,
+    /** Original file name; becomes the book's `sourceName`. */
+    val sourceName: String? = null,
+    /** Folder the file came from; becomes the book's `sourceFolder`. */
+    val sourceFolder: String? = null,
 )
 
 /** What to do with a [StagedImport] that turned out to be a duplicate. */
@@ -105,4 +105,9 @@ sealed interface ImportMode {
      * in other documents; minting a new id would strand every one of them.
      */
     data class Replace(val bookId: String) : ImportMode
+}
+
+internal sealed interface ImportShelfDestination {
+    data class Existing(val shelfId: String) : ImportShelfDestination
+    data class New(val name: String) : ImportShelfDestination
 }

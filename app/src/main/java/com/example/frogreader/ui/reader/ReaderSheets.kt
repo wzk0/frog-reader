@@ -87,6 +87,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -95,6 +96,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -125,6 +127,7 @@ import com.example.frogreader.ui.components.FrogSegmentedControl
 import com.example.frogreader.data.AppSettings
 import com.example.frogreader.data.model.ReaderChromeStyle
 import com.example.frogreader.data.AppTheme
+import com.example.frogreader.data.CustomFontGroup
 import com.example.frogreader.data.ReaderFont
 import com.example.frogreader.data.groupCustomFonts
 import com.example.frogreader.data.storeBookFontFamily
@@ -134,6 +137,7 @@ import com.example.frogreader.data.selectCustomFontFamily
 import com.example.frogreader.data.refreshCustomFontFamily
 import com.example.frogreader.data.removeCustomFontFiles
 import com.example.frogreader.data.model.Book
+import com.example.frogreader.data.model.BookFormat
 import com.example.frogreader.data.model.PublisherStyle
 import com.example.frogreader.data.model.Quote
 import com.example.frogreader.ui.theme.customFontFamily
@@ -141,7 +145,9 @@ import com.example.frogreader.ui.theme.bundledFontFamilyForCss
 import com.example.frogreader.ui.theme.publisherFontFamily
 import com.example.frogreader.data.ReaderSettings
 import com.example.frogreader.data.ReadingMode
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.pow
@@ -266,11 +272,15 @@ private fun ContentsTab(
     }
     val haptics = LocalHapticFeedback.current
     val scheme = MaterialTheme.colorScheme
+    val followCurrentEntry = ready.book.format != BookFormat.MD
     val listState = rememberLazyListState(
         initialFirstVisibleItemIndex = tree.visiblePositionOf(currentEntryIndex, visibleIndices),
     )
     var previousOpenRequest by remember(tree) { mutableIntStateOf(Int.MIN_VALUE) }
-    LaunchedEffect(tree, currentEntryIndex, openRequest) {
+    LaunchedEffect(tree, currentEntryIndex, openRequest, followCurrentEntry) {
+        val opening = previousOpenRequest != openRequest
+        // Keep the Markdown outline anchored while navigating its headings.
+        if (!opening && !followCurrentEntry) return@LaunchedEffect
         var revealedRows = false
         currentEntryIndex?.let { current ->
             (tree.ancestorsOf(current) + current).forEach { index ->
@@ -284,7 +294,6 @@ private fun ContentsTab(
         val visible = tree.visibleIndices { collapsed[it] == true }
         if (visible.isEmpty()) return@LaunchedEffect
         val target = tree.visiblePositionOf(currentEntryIndex, visible)
-        val opening = previousOpenRequest != openRequest
         previousOpenRequest = openRequest
         if (opening) {
             listState.scrollToItem(target)
@@ -296,13 +305,9 @@ private fun ContentsTab(
     }
 
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(top = 8.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .background(scheme.surfaceContainerLow),
+        modifier = Modifier.fillMaxSize(),
     ) {
-        if (!ready.contentComplete) Row(
+        if (!ready.globalCoordinatesReady) Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -316,7 +321,7 @@ private fun ContentsTab(
         }
         LazyColumn(
             state = listState,
-            contentPadding = PaddingValues(8.dp),
+            contentPadding = ReaderListPadding,
             modifier = Modifier.fillMaxWidth().weight(1f),
         ) {
             itemsIndexed(
@@ -333,7 +338,7 @@ private fun ContentsTab(
                 val titleParts = remember(title, group) {
                     if (group) contentsGroupTitle(title) else null to title.replace('\n', ' ')
                 }
-                val rowBackground by animateColorAsState(
+                val rowBackground = animateColorAsState(
                     contentsRowBackground(scheme, current = isCurrent, group = group),
                     animationSpec = readerChapterSwitchSpec(),
                     label = "contentsCurrentRow",
@@ -346,11 +351,15 @@ private fun ContentsTab(
                         .fillMaxWidth()
                         .padding(
                             start = 14.dp * tree.depth[index].coerceAtMost(4),
-                            top = if (startsSection && visibleIndex > 0) 10.dp else ConnectedCardGap,
+                            top = when {
+                                visibleIndex == 0 -> 0.dp
+                                startsSection -> 10.dp
+                                else -> ConnectedCardGap
+                            },
                         )
                         .animateItem()
                         .connectedCard(scheme, connectedCardShape(first = visibleIndex == 0 || startsSection, last = endsSection))
-                        .background(rowBackground)
+                        .background(rowBackground.value)
                         .semantics { selected = isCurrent }
                         .clickable { onChapterClick(entry.target) }
                         .heightIn(min = 48.dp)
@@ -369,12 +378,17 @@ private fun ContentsTab(
                         Text(
                             text = titleParts.second,
                             style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = if (isCurrent || group) FontWeight.SemiBold else FontWeight.Normal,
+                            fontWeight = if (group || isCurrent && followCurrentEntry) {
+                                FontWeight.SemiBold
+                            } else {
+                                FontWeight.Normal
+                            },
                             color = scheme.onSurface,
                         )
                     }
                     val page = (entry.target as? ReaderNavigationTarget.ReadingOrder)
                         ?.chapterIndex?.let { chapterStartPages?.getOrNull(it) }
+                        ?.takeIf { it >= 0 }
                     if (page != null) {
                         Spacer(Modifier.width(12.dp))
                         Text(
@@ -385,7 +399,7 @@ private fun ContentsTab(
                     }
                     if (group) {
                         val isCollapsed = collapsed[index] == true
-                        val rotation by animateFloatAsState(if (isCollapsed) 0f else 180f, label = "contentsChevron")
+                        val rotation = animateFloatAsState(if (isCollapsed) 0f else 180f, label = "contentsChevron")
                         IconButton(onClick = {
                             haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
                             collapsed[index] = !isCollapsed
@@ -396,7 +410,7 @@ private fun ContentsTab(
                                     if (isCollapsed) R.string.reader_expand_section else R.string.reader_collapse_section,
                                 ),
                                 tint = scheme.primary,
-                                modifier = Modifier.rotate(rotation),
+                                modifier = Modifier.graphicsLayer { rotationZ = rotation.value },
                             )
                         }
                     }
@@ -406,9 +420,13 @@ private fun ContentsTab(
     }
 }
 
+private val ReaderListPadding = PaddingValues(top = 8.dp, bottom = 16.dp)
+// Trailing icon buttons already provide their own inset around each glyph.
+private val ReaderAnnotationPadding = PaddingValues(start = 18.dp, end = 10.dp, top = 16.dp, bottom = 16.dp)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun BookmarksTab(
+internal fun BookmarksTab(
     ready: ReaderState.Ready,
     book: Book?,
     bookmarked: Boolean,
@@ -426,7 +444,7 @@ private fun BookmarksTab(
             shape = RoundedCornerShape(20.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 8.dp),
+                .padding(top = 8.dp),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -471,7 +489,7 @@ private fun BookmarkList(
     onRemoveBookmark: (String) -> Unit,
 ) {
     LazyColumn(
-        contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp),
+        contentPadding = ReaderListPadding,
         verticalArrangement = Arrangement.spacedBy(ConnectedCardGap),
     ) {
         itemsIndexed(bookmarks, key = { _, item -> item.id }) { index, bookmark ->
@@ -487,7 +505,7 @@ private fun BookmarkList(
                     .clickable(enabled = !bookmark.orphaned) {
                         onBookmarkClick(bookmark.flatIndex)
                     }
-                    .padding(start = 8.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+                    .padding(ReaderAnnotationPadding),
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(
@@ -504,7 +522,7 @@ private fun BookmarkList(
                             MaterialTheme.colorScheme.primary
                         },
                     )
-                    Spacer(Modifier.height(2.dp))
+                    Spacer(Modifier.height(6.dp))
                     Text(
                         text = bookmark.preview,
                         style = MaterialTheme.typography.bodyMedium,
@@ -530,7 +548,7 @@ private fun BookmarkList(
 }
 
 @Composable
-private fun QuotesTab(
+internal fun QuotesTab(
     ready: ReaderState.Ready,
     book: Book?,
     onCopyQuote: (String) -> Unit,
@@ -543,7 +561,7 @@ private fun QuotesTab(
         return
     }
     LazyColumn(
-        contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp),
+        contentPadding = ReaderListPadding,
         verticalArrangement = Arrangement.spacedBy(ConnectedCardGap),
     ) {
         itemsIndexed(quotes, key = { _, item -> item.id }) { index, quote ->
@@ -563,7 +581,7 @@ private fun QuotesTab(
                             Modifier
                         },
                     )
-                    .padding(start = 8.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+                    .padding(ReaderAnnotationPadding),
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(
@@ -572,7 +590,7 @@ private fun QuotesTab(
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary,
                     )
-                    Spacer(Modifier.height(2.dp))
+                    Spacer(Modifier.height(6.dp))
                     Text(
                         text = "“${quote.text}”",
                         style = MaterialTheme.typography.bodyMedium,
@@ -651,6 +669,8 @@ fun ReaderSettingsControls(
     val panelColors = remember(colors, scheme) { colors.forSettings(scheme) }
     val haptics = LocalHapticFeedback.current
     val context = LocalContext.current
+    val settingsScope = rememberCoroutineScope()
+    val currentOnUpdate by rememberUpdatedState(onUpdate)
 
     // In publisher's formatting the book overrules the reader — the controls
     // below show the book's answer so the mode's effect is visible.
@@ -669,6 +689,9 @@ fun ReaderSettingsControls(
                 else -> null
             } }
     }
+    var bakedFontCopy by remember(book?.fontPath, book?.fontFaces) {
+        mutableStateOf<Deferred<CustomFontGroup?>?>(null)
+    }
 
     /**
      * Changing something the book itself chose steps out of publisher's
@@ -680,18 +703,12 @@ fun ReaderSettingsControls(
      * [keepFont] is false when the edit IS the font — no point copying the
      * book's face into the library just to replace it in the same breath.
      */
-    fun bakeBook(
+    fun bakeBookTransform(
         dictated: Boolean,
-        keepFont: Boolean = true,
+        keepFont: Boolean = false,
+        storedBookFamily: CustomFontGroup? = null,
     ): (ReaderSettings) -> ReaderSettings {
         val style = book?.takeIf { dictated } ?: return { it }
-        // The font file is copied here, on the tap, not inside the settings
-        // transform (which may run again on a write conflict).
-        val storedBookFamily = style.fontPath?.takeIf { keepFont }?.let { path ->
-            groupCustomFonts((style.fontFaces.map { java.io.File(it.path) } + java.io.File(path)).distinct())
-                .firstOrNull { it.contains(path) }
-                ?.let { storeBookFontFamily(java.io.File(context.filesDir, "fonts"), it) }
-        }
         // Keep a book's generic category when leaving publisher formatting.
         // Sans adopts the reader's bundled IBM Plex Sans default.
         val genericFont = style.fontCss
@@ -723,6 +740,38 @@ fun ReaderSettingsControls(
                 }
                 out
             }
+        }
+    }
+
+    fun updateWithBake(
+        dictated: Boolean,
+        keepFont: Boolean = true,
+        edit: (ReaderSettings) -> ReaderSettings,
+    ) {
+        val style = book?.takeIf { dictated }
+        val path = style?.fontPath?.takeIf { keepFont }
+        if (style == null || path == null) {
+            val bake = bakeBookTransform(dictated, keepFont = keepFont)
+            onUpdate { edit(bake(it)) }
+            return
+        }
+        // Copy the book's font family off the main thread once, sharing the
+        // in-flight job across rapid held stepper ticks.
+        val faces = style.fontFaces
+        val fontsDir = java.io.File(context.filesDir, "fonts")
+        val deferred = bakedFontCopy ?: settingsScope.async(Dispatchers.IO) {
+            groupCustomFonts((faces.map { java.io.File(it.path) } + java.io.File(path)).distinct())
+                .firstOrNull { it.contains(path) }
+                ?.let { storeBookFontFamily(fontsDir, it) }
+        }.also { bakedFontCopy = it }
+        settingsScope.launch {
+            val storedBookFamily = deferred.await()
+            val bake = bakeBookTransform(
+                dictated = true,
+                keepFont = true,
+                storedBookFamily = storedBookFamily,
+            )
+            currentOnUpdate { edit(bake(it)) }
         }
     }
 
@@ -788,23 +837,30 @@ fun ReaderSettingsControls(
                 android.provider.Settings.System.SCREEN_BRIGHTNESS,
             ) / 255f
         }.getOrDefault(0.5f)
-        var systemBrightness by remember { mutableFloatStateOf(readSystemBrightness()) }
-        DisposableEffect(Unit) {
+        var systemBrightness by remember(context) { mutableFloatStateOf(0.5f) }
+        LaunchedEffect(context) {
+            systemBrightness = withContext(Dispatchers.IO) { readSystemBrightness() }
+        }
+        DisposableEffect(context) {
             val observer = object : android.database.ContentObserver(
                 android.os.Handler(android.os.Looper.getMainLooper()),
             ) {
                 override fun onChange(selfChange: Boolean) {
-                    systemBrightness = readSystemBrightness()
+                    settingsScope.launch {
+                        systemBrightness = withContext(Dispatchers.IO) { readSystemBrightness() }
+                    }
                 }
             }
-            context.contentResolver.registerContentObserver(
-                android.provider.Settings.System.getUriFor(
-                    android.provider.Settings.System.SCREEN_BRIGHTNESS,
-                ),
-                false,
-                observer,
-            )
-            onDispose { context.contentResolver.unregisterContentObserver(observer) }
+            val registered = runCatching {
+                context.contentResolver.registerContentObserver(
+                    android.provider.Settings.System.getUriFor(
+                        android.provider.Settings.System.SCREEN_BRIGHTNESS,
+                    ),
+                    false,
+                    observer,
+                )
+            }.isSuccess
+            onDispose { if (registered) context.contentResolver.unregisterContentObserver(observer) }
         }
         PanelSectionLabel(stringResource(R.string.reader_brightness), panelColors)
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -881,11 +937,9 @@ fun ReaderSettingsControls(
                     decreaseDescription = stringResource(R.string.reader_decrease_line_spacing),
                     increaseDescription = stringResource(R.string.reader_increase_line_spacing),
                     resetLabel = stringResource(R.string.reader_reset_typography, stringResource(R.string.reader_line_height)),
-                    onReset = { onUpdate { bakeBook(book?.lineHeight != null)(it).copy(lineHeight = defaults.lineHeight) } },
+                    onReset = { updateWithBake(book?.lineHeight != null) { it.copy(lineHeight = defaults.lineHeight) } },
                     onDecrease = {
-                        val bake = bakeBook(book?.lineHeight != null)
-                        onUpdate {
-                            val current = bake(it)
+                        updateWithBake(book?.lineHeight != null) { current ->
                             current.copy(
                                 lineHeight = (((current.lineHeight - 0.1f) * 10).roundToInt() / 10f)
                                     .coerceAtLeast(1.2f),
@@ -893,9 +947,7 @@ fun ReaderSettingsControls(
                         }
                     },
                     onIncrease = {
-                        val bake = bakeBook(book?.lineHeight != null)
-                        onUpdate {
-                            val current = bake(it)
+                        updateWithBake(book?.lineHeight != null) { current ->
                             current.copy(
                                 lineHeight = (((current.lineHeight + 0.1f) * 10).roundToInt() / 10f)
                                     .coerceAtMost(2.0f),
@@ -1136,7 +1188,7 @@ fun ReaderSettingsControls(
             bookFontPath = book?.fontPath,
             bookFontFamily = bookFontFamily,
             onSelect = { index ->
-                val bake = bakeBook(bookFontName != null, keepFont = false)
+                val bake = bakeBookTransform(bookFontName != null, keepFont = false)
                 when (index) {
                     0 -> onUpdate { bake(it).copy(font = ReaderFont.LITERATA) }
                     1 -> onUpdate { bake(it).copy(font = ReaderFont.SANS) }
@@ -1160,7 +1212,7 @@ fun ReaderSettingsControls(
                 bodyFontPath = book?.fontPath,
                 bodyFontAuto = book?.fontPath != null,
                 onPickBookFont = { font ->
-                    val bake = bakeBook(bookFontName != null, keepFont = false)
+                    val bake = bakeBookTransform(bookFontName != null, keepFont = false)
                     fontScope.launch {
                         val adopted = withContext(Dispatchers.IO) {
                             val group = groupCustomFonts(publisherStyle?.embeddedFonts.orEmpty().map { java.io.File(it.path) })
@@ -1182,7 +1234,7 @@ fun ReaderSettingsControls(
                     }
                 },
                 onPickBookFamily = { group ->
-                    val bake = bakeBook(bookFontName != null, keepFont = false)
+                    val bake = bakeBookTransform(bookFontName != null, keepFont = false)
                     fontScope.launch {
                         val adopted = withContext(Dispatchers.IO) {
                             storeBookFontFamily(java.io.File(context.filesDir, "fonts"), group)
@@ -1211,7 +1263,7 @@ fun ReaderSettingsControls(
                     )
                 },
                 onPick = { face ->
-                    val bake = bakeBook(bookFontName != null, keepFont = false)
+                    val bake = bakeBookTransform(bookFontName != null, keepFont = false)
                     fontScope.launch {
                         val groups = withContext(Dispatchers.IO) {
                             groupCustomFonts(java.io.File(context.filesDir, "fonts").listFiles().orEmpty().toList())
@@ -1221,15 +1273,19 @@ fun ReaderSettingsControls(
                     }
                 },
                 onPickAuto = { group ->
-                    val bake = bakeBook(bookFontName != null, keepFont = false)
+                    val bake = bakeBookTransform(bookFontName != null, keepFont = false)
                     onUpdate { bake(it).selectCustomFontFamily(group) }
                     showFontDialog = false
                 },
                 onDelete = { paths ->
-                    val deleted = paths.filter { java.io.File(it).delete() }
-                    com.example.frogreader.ui.theme.forgetCustomFontFiles(deleted)
-                    fontsVersion++
-                    onUpdate { it.removeCustomFontFiles(deleted) }
+                    fontScope.launch {
+                        val deleted = withContext(Dispatchers.IO) {
+                            paths.filter { java.io.File(it).delete() }
+                        }
+                        com.example.frogreader.ui.theme.forgetCustomFontFiles(deleted)
+                        fontsVersion++
+                        currentOnUpdate { it.removeCustomFontFiles(deleted) }
+                    }
                 },
                 presets = PresetFonts,
                 installingPreset = installingPreset,
@@ -1265,7 +1321,7 @@ fun ReaderSettingsControls(
                                     groupCustomFonts(fontsDir.listFiles().orEmpty().toList())
                                 }
                                 val family = groups.firstOrNull { it.contains(path) }
-                                val bake = bakeBook(bookFontName != null, keepFont = false)
+                                val bake = bakeBookTransform(bookFontName != null, keepFont = false)
                                 // Apply it on arrival: a font the user asked for
                                 // by name should already be the one on the page.
                                 onUpdate { settings ->
@@ -1302,7 +1358,7 @@ fun ReaderSettingsControls(
                             installedPresets = installedPresets - preset.id
                             return@launch
                         }
-                        val bake = bakeBook(bookFontName != null, keepFont = false)
+                        val bake = bakeBookTransform(bookFontName != null, keepFont = false)
                         onUpdate { bake(it).selectCustomFontFamily(family) }
                         showFontDialog = false
                     }
@@ -1347,8 +1403,7 @@ fun ReaderSettingsControls(
                 checked = shownJustify,
                 fromBook = book?.justify != null,
                 onCheckedChange = { value ->
-                    val bake = bakeBook(book?.justify != null)
-                    onUpdate { s -> bake(s).copy(justify = value) }
+                    updateWithBake(book?.justify != null) { s -> s.copy(justify = value) }
                 },
             )
             SettingToggleRow(
@@ -1359,8 +1414,7 @@ fun ReaderSettingsControls(
                 checked = shownHyphenation,
                 fromBook = book?.hyphenation != null,
                 onCheckedChange = { value ->
-                    val bake = bakeBook(book?.hyphenation != null)
-                    onUpdate { s -> bake(s).copy(hyphenation = value) }
+                    updateWithBake(book?.hyphenation != null) { s -> s.copy(hyphenation = value) }
                 },
             )
             SettingToggleRow(
@@ -1372,8 +1426,7 @@ fun ReaderSettingsControls(
                 checked = shownDropCaps,
                 fromBook = book?.dropCaps == true,
                 onCheckedChange = { value ->
-                    val bake = bakeBook(book?.dropCaps == true)
-                    onUpdate { s -> bake(s).copy(dropCaps = value) }
+                    updateWithBake(book?.dropCaps == true) { s -> s.copy(dropCaps = value) }
                 },
             )
             SettingToggleRow(
@@ -1459,21 +1512,32 @@ fun ReaderSettingsControls(
 
         Spacer(Modifier.height(SpaceBeforeHeading))
 
-        PanelSectionLabel(stringResource(R.string.settings_reader_chrome_title), panelColors)
-        ChipRow(
-            options = listOf(
-                stringResource(R.string.reader_chrome_floating),
-                stringResource(R.string.reader_chrome_classic),
-            ),
-            selectedIndex = ReaderChromeStyle.entries.indexOf(appSettings.readerChromeStyle),
-            colors = panelColors,
-            onSelect = { index ->
-                onUpdateApp { it.copy(readerChromeStyle = ReaderChromeStyle.entries[index]) }
-            },
+        ReaderChromeStyleSetting(
+            style = appSettings.readerChromeStyle,
+            colors = colors,
+            onSelect = { style -> onUpdateApp { it.copy(readerChromeStyle = style) } },
         )
 
         Spacer(Modifier.height(24.dp))
     }
+}
+
+@Composable
+internal fun ReaderChromeStyleSetting(
+    style: ReaderChromeStyle,
+    colors: ReaderColors,
+    onSelect: (ReaderChromeStyle) -> Unit,
+) {
+    PanelSectionLabel(stringResource(R.string.settings_reader_chrome_title), colors)
+    ChipRow(
+        options = listOf(
+            stringResource(R.string.reader_chrome_floating),
+            stringResource(R.string.reader_chrome_classic),
+        ),
+        selectedIndex = ReaderChromeStyle.entries.indexOf(style),
+        colors = colors,
+        onSelect = { index -> onSelect(ReaderChromeStyle.entries[index]) },
+    )
 }
 
 /** Preview the real regular face without adding selection weight to the typeface. */
@@ -1486,9 +1550,16 @@ internal fun ReaderFontPicker(
     bookFontFamily: androidx.compose.ui.text.font.FontFamily? = null,
     onSelect: (Int) -> Unit,
 ) {
-    val labelFamily = remember(bookFontPath, bookFontName, bookFontFamily) {
-        if (bookFontPath != null && bookFontName != null) {
-            customFontPreviewFamily(bookFontPath, 400, false, previewText = bookFontName) ?: bookFontFamily
+    val labelFamily by produceState(
+        initialValue = bookFontFamily,
+        bookFontPath,
+        bookFontName,
+        bookFontFamily,
+    ) {
+        value = if (bookFontPath != null && bookFontName != null) {
+            withContext(Dispatchers.IO) {
+                customFontPreviewFamily(bookFontPath, 400, false, previewText = bookFontName)
+            } ?: bookFontFamily
         } else bookFontFamily
     }
     ChipRow(
@@ -1617,7 +1688,7 @@ private fun StepperGroup(
 
 /** Pill of equal chips; the selected one fills with the accent color. */
 @Composable
-private fun ChipRow(
+internal fun ChipRow(
     options: List<String>,
     selectedIndex: Int,
     colors: ReaderColors,
@@ -1690,7 +1761,7 @@ internal fun brightnessFromPosition(position: Float): Float =
 
 /** Full-width slider with the reader's pill thumb; reports values in 0..1. */
 @Composable
-private fun SettingSlider(
+internal fun SettingSlider(
     value: Float,
     onChange: (Float) -> Unit,
     colors: ReaderColors,
@@ -1769,7 +1840,7 @@ private fun TypographyStepper(
 }
 
 @Composable
-private fun PanelSectionLabel(
+internal fun PanelSectionLabel(
     text: String,
     colors: ReaderColors,
     icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
@@ -1797,14 +1868,14 @@ private fun PanelSectionLabel(
 }
 
 @Composable
-private fun SettingsGroup(content: @Composable () -> Unit) {
+internal fun SettingsGroup(content: @Composable () -> Unit) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(ConnectedCardGap)) {
         content()
     }
 }
 
 @Composable
-private fun SettingToggleRow(
+internal fun SettingToggleRow(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     title: String,
     colors: ReaderColors,
@@ -1819,6 +1890,7 @@ private fun SettingToggleRow(
      * simply steps out of publisher's formatting.
      */
     fromBook: Boolean = false,
+    switchModifier: Modifier = Modifier,
 ) {
     val haptics = LocalHapticFeedback.current
     val lockedNote = stringResource(R.string.reader_set_by_book)
@@ -1858,6 +1930,7 @@ private fun SettingToggleRow(
         Switch(
             checked = checked,
             enabled = enabled,
+            modifier = switchModifier,
             colors = SwitchDefaults.colors(
                 checkedThumbColor = colors.onAccent,
                 checkedTrackColor = colors.accent,

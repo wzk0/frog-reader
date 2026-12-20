@@ -62,10 +62,10 @@ internal fun FrogAddFab(
             if (!expanded) { contentDescription = menuLabel; stateDescription = menuState }
         }),
         shape = buttonShape,
-        containerColor = colors.dockAccent,
-        contentColor = colors.onDockAccent,
+        containerColor = colors.dock.action,
+        contentColor = colors.dock.onAction,
         icon = {
-            if (importing) LoadingIndicator(Modifier.size(24.dp), color = colors.onDockAccent)
+            if (importing) LoadingIndicator(Modifier.size(24.dp), color = colors.dock.onAction)
             else Icon(Icons.Rounded.Add, null, Modifier.size(24.dp).graphicsLayer { rotationZ = rotation })
         },
         text = { Text(stringResource(R.string.reading_queue_add)) },

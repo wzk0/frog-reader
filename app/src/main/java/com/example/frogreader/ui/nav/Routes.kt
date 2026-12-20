@@ -15,6 +15,9 @@ data object LibraryRoute
 data object ProfileRoute
 
 @Serializable
+data object ProfileSearchRoute
+
+@Serializable
 // Stable serialized names preserve navigation state from before the UI rename.
 @SerialName("com.example.frogreader.ui.nav.QuotesBookmarksRoute")
 data object QuotesAndBookmarksRoute
@@ -41,6 +44,9 @@ data class ReaderRoute(val bookId: String, val quoteId: String? = null, val book
 
 @Serializable
 data object SettingsRoute
+
+@Serializable
+data object UpdatesRoute
 
 @Serializable
 data object StatsRoute

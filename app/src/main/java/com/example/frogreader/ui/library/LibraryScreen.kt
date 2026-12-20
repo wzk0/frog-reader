@@ -1,5 +1,8 @@
 package com.example.frogreader.ui.library
 
+import com.example.frogreader.ui.components.FlatMenuItem
+import com.example.frogreader.ui.components.FlatSortTrigger
+import com.example.frogreader.ui.components.FlatSortOption
 import com.example.frogreader.ui.components.rememberPredictiveBackMotion
 import com.example.frogreader.ui.components.SpaceBeforeHeading
 import com.example.frogreader.ui.components.SpaceAfterHeading
@@ -9,6 +12,15 @@ import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import com.example.frogreader.ui.components.FrogSnackbarHost
 import com.example.frogreader.ui.theme.floatingSurface
+import com.example.frogreader.data.search.LibrarySearchRepository
+import com.example.frogreader.data.search.RankedLibraryBook
+import com.example.frogreader.data.search.SearchTextNormalizer
+import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
@@ -17,6 +29,10 @@ import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -40,7 +56,9 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.outlined.AutoStories
@@ -60,7 +78,6 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.ViewAgenda
 import com.example.frogreader.ui.components.FlatDropdownMenu as DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
@@ -76,6 +93,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -88,6 +106,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.lerp
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -152,6 +171,15 @@ private val GridGap = 14.dp
 private val GridRowGap = 8.dp
 private val SidePadding = 20.dp
 private val BottomInset = 20.dp
+private val LibraryViewModes = listOf(LibraryViewMode.GRID, LibraryViewMode.LIST)
+private val GridTileShape = RoundedCornerShape(18.dp)
+private val ShelfTileShape = RoundedCornerShape(22.dp)
+private val ListRowShape = RoundedCornerShape(20.dp)
+private val MiniCoverShape = RoundedCornerShape(8.dp)
+private val HeroCoverPressSpec = spring<Float>(
+    stiffness = Spring.StiffnessMediumLow,
+    dampingRatio = Spring.DampingRatioMediumBouncy,
+)
 
 /**
  * Which shelf, if any, has just been created and still owes the user an
@@ -224,6 +252,33 @@ private fun rememberEntryArrival(entryId: String, pop: ShelfPopState): State<Flo
     return arrival.asState()
 }
 
+// A single stationary gradient spans both pages during a swipe. Keep its vertical
+// position tied to the scrolling grid header, including search and banner changes.
+@Composable
+internal fun Modifier.libraryBackdrop(grid: LazyGridState, progress: () -> Float): Modifier {
+    val frog = LocalFrogColors.current
+    val surface = MaterialTheme.colorScheme.surface
+    return background(surface).drawWithCache {
+        val layout = grid.layoutInfo
+        val header = layout.visibleItemsInfo.firstOrNull { it.key == "library_header" }
+        if (header == null || header.size.height == 0) {
+            onDrawBehind { }
+        } else {
+            val top = (header.offset.y - layout.viewportStartOffset).toFloat()
+            val height = header.size.height.toFloat()
+            val gradient = Brush.verticalGradient(
+                0f to frog.headerTop, .88f to frog.headerBottom, 1f to surface,
+                startY = top, endY = top + height,
+            )
+            onDrawBehind {
+                val fraction = progress()
+                val opacity = 1f - fraction * fraction * (3f - 2f * fraction)
+                if (opacity > 0f) drawRect(gradient, Offset(0f, top), Size(size.width, height), opacity)
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun LibraryScreen(
@@ -240,8 +295,12 @@ fun LibraryScreen(
     onDockVisible: (Boolean) -> Unit = {},
     onTabSwipeEnabled: (Boolean) -> Unit = {},
     dockScrollEnabled: Boolean = true,
+    settingsHasBadge: Boolean = false,
+    updateBanner: (@Composable () -> Unit)? = null,
     onSearchOpds: ((String) -> Unit)? = null,
+    gridState: LazyGridState = rememberLazyGridState(),
 ) {
+    val isLoaded by viewModel.isLoaded.collectAsStateWithLifecycle()
     val entries by viewModel.entries.collectAsStateWithLifecycle()
     val books by viewModel.books.collectAsStateWithLifecycle()
     val readingQueue by viewModel.readingQueue.collectAsStateWithLifecycle()
@@ -250,6 +309,7 @@ fun LibraryScreen(
     // False until the stored order has been read: see LibraryViewModel.
     val orderingSettled by viewModel.orderingSettled.collectAsStateWithLifecycle()
     val query by viewModel.query.collectAsStateWithLifecycle()
+    val searchedBooks by viewModel.searchedBooks.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
@@ -258,6 +318,9 @@ fun LibraryScreen(
     val density = LocalDensity.current
 
     var openShelfId by rememberSaveable { mutableStateOf<String?>(null) }
+    // Tracks an openShelfId restored across configuration change so ShelfPanel
+    // starts already expanded at 1f instead of replaying its open spring.
+    var restoredOpenShelfId by remember { mutableStateOf(openShelfId) }
     // The panel opens with the cursor already in the name field when the folder
     // was just made, or when the menu's Rename asked for it.
     var renameOnOpen by remember { mutableStateOf(false) }
@@ -267,6 +330,7 @@ fun LibraryScreen(
     val tileBounds = remember { LibraryTileBounds() }
     val pop = remember { ShelfPopState() }
     val selection = remember { LibrarySelection() }
+    val viewport = com.example.frogreader.ui.reader.currentReaderViewport()
     var preparseBookId by rememberSaveable { mutableStateOf<String?>(null) }
     // A book that is already pre-parsed asks before doing the work again: the
     // snapshot is on disk, so a second run only costs time and replaces it.
@@ -279,7 +343,7 @@ fun LibraryScreen(
             if (viewModel.hasPreparsedContent(book)) {
                 preparseConfirm = book
             } else {
-                viewModel.preparseBook(book)
+                viewModel.preparseBook(book, viewport)
                 preparseBookId = book.id
             }
         }
@@ -301,10 +365,9 @@ fun LibraryScreen(
     val heroBook = remember(books) {
         books.firstOrNull { it.lastOpenedAtMillis != null } ?: books.firstOrNull()
     }
-    val visibleEntries = remember(entries, books, query, sortMode) {
-        val filtered = filterEntries(entries, books, query)
-        // A query has its own order — best match first — and re-sorting it by
-        // file name would only bury the answer the user was looking for.
+    val sqlRankedForQuery = searchedBooks?.takeIf { it.first == query }?.second
+    val visibleEntries = remember(entries, books, query, sqlRankedForQuery, sortMode) {
+        val filtered = filterEntries(entries, books, query, sqlRankedForQuery)
         if (searching) {
             filtered
         } else {
@@ -322,7 +385,14 @@ fun LibraryScreen(
     // panel has to stay mounted while it folds back into its tile, and it has
     // to keep its last contents when the shelf itself dissolves underneath it
     // (pull the second-to-last book out and there is no shelf left to read).
-    var mountedShelf by remember { mutableStateOf<LibraryEntry.ShelfEntry?>(null) }
+    var mountedShelf by remember {
+        mutableStateOf(
+            openShelfId?.let { id ->
+                entries.filterIsInstance<LibraryEntry.ShelfEntry>()
+                    .firstOrNull { it.shelf.id == id }
+            },
+        )
+    }
     LaunchedEffect(entries, openShelfId) {
         val id = openShelfId ?: return@LaunchedEffect
         val match = entries.filterIsInstance<LibraryEntry.ShelfEntry>()
@@ -333,12 +403,14 @@ fun LibraryScreen(
             // The shelf is gone — dissolved down to one book, or restored from
             // a saved state that outlived it. Close, don't sit there holding an
             // id that nothing can open (and that Back would keep swallowing).
+            restoredOpenShelfId = null
             openShelfId = null
         }
     }
     // Opening seeds it from the click instead of waiting for that effect, so
     // the panel is there on the very frame the folder is tapped.
     val onOpenShelf: (LibraryEntry.ShelfEntry) -> Unit = { entry ->
+        restoredOpenShelfId = null
         mountedShelf = entry
         openShelfId = entry.shelf.id
     }
@@ -365,7 +437,6 @@ fun LibraryScreen(
     val reportDock by rememberUpdatedState(onDockVisible)
     val reportTabSwipe by rememberUpdatedState(onTabSwipeEnabled)
     val observeDockScroll by rememberUpdatedState(dockScrollEnabled && dockAvailable)
-    val gridState = rememberLazyGridState()
     val bookToReveal by viewModel.bookToReveal.collectAsStateWithLifecycle()
     LaunchedEffect(bookToReveal, slots, searching) {
         val id = bookToReveal ?: return@LaunchedEffect
@@ -460,6 +531,11 @@ fun LibraryScreen(
                 LibraryMessage.ReadingQueueFailed -> {
                     haptics.performHapticFeedback(HapticFeedbackType.Reject)
                     snackbarHostState.showSnackbar(resources.getString(R.string.reading_queue_save_failed))
+                }
+
+                LibraryMessage.ShelfUpdateFailed -> {
+                    haptics.performHapticFeedback(HapticFeedbackType.Reject)
+                    snackbarHostState.showSnackbar(resources.getString(R.string.shelf_update_failed))
                 }
 
                 is LibraryMessage.Imported -> {
@@ -591,7 +667,7 @@ fun LibraryScreen(
 
     // A tap either opens the thing or ticks it — never both, or a selection run
     // would keep dropping the user into the reader.
-    val onEntryClick: (LibraryEntry) -> Unit = { entry ->
+    val currentOnEntryClick by rememberUpdatedState<(LibraryEntry) -> Unit> { entry ->
         if (gridSelecting) {
             selection.toggle(entry.id)
         } else {
@@ -601,7 +677,7 @@ fun LibraryScreen(
             }
         }
     }
-    val onEntryLongPress: (LibraryEntry) -> Unit = { entry ->
+    val currentOnEntryLongPress by rememberUpdatedState<(LibraryEntry) -> Unit> { entry ->
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
         if (gridSelecting) {
             selection.toggle(entry.id)
@@ -637,7 +713,6 @@ fun LibraryScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .then(backMotion)
-                .background(librarySurface)
                 .onGloballyPositioned { tileBounds.rootOrigin = it.positionInRoot() },
         ) {
             LazyVerticalGrid(
@@ -657,11 +732,17 @@ fun LibraryScreen(
                 ),
                 horizontalArrangement = Arrangement.spacedBy(GridGap),
             ) {
-                item(span = { GridItemSpan(maxLineSpan) }, key = "library_header") {
+                item(
+                    span = { GridItemSpan(maxLineSpan) },
+                    key = "library_header",
+                    contentType = "library_header",
+                ) {
                     LibraryHeader(
                         query = query,
                         onQueryChange = viewModel::setQuery,
                         onOpenSettings = onOpenSettings,
+                        settingsHasBadge = settingsHasBadge,
+                        updateBanner = updateBanner,
                         heroBook = if (searching) null else heroBook,
                         heroCover = heroBook?.let { viewModel.coverFileFor(it) },
                         onOpenBook = onOpenBook,
@@ -682,7 +763,11 @@ fun LibraryScreen(
                 // library right after the FAB makes one, and the empty state would
                 // otherwise hide it.
                 if (entries.isNotEmpty()) {
-                    item(span = { GridItemSpan(maxLineSpan) }, key = "library_section") {
+                    item(
+                        span = { GridItemSpan(maxLineSpan) },
+                        key = "library_section",
+                        contentType = "library_section",
+                    ) {
                         SectionRow(
                             // `viewMode`, not `renderMode`: the segment lights
                             // up under the finger while the grid is still
@@ -718,7 +803,7 @@ fun LibraryScreen(
                             onSearchOpds = onSearchOpds?.let { action -> { action(query.trim()) } },
                         )
                     }
-                } else if (entries.isEmpty()) {
+                } else if (entries.isEmpty() && isLoaded) {
                     item(span = { GridItemSpan(maxLineSpan) }, key = "library_empty") {
                         EmptyLibrary(Modifier.padding(top = 64.dp))
                     }
@@ -795,8 +880,9 @@ fun LibraryScreen(
                             last = slots.getOrNull(index + 1) !is LibrarySlot.Entry,
                         )
                         val ticked = gridSelecting && entry.id in selection
-                        val click = { onEntryClick(entry) }
-                        val longPress = { onEntryLongPress(entry) }
+                        val currentEntry by rememberUpdatedState(entry)
+                        val click = remember(entry.id) { { currentOnEntryClick(currentEntry) } }
+                        val longPress = remember(entry.id) { { currentOnEntryLongPress(currentEntry) } }
 
                         when (entry) {
                             is LibraryEntry.BookEntry -> if (renderMode == LibraryViewMode.GRID) {
@@ -836,6 +922,8 @@ fun LibraryScreen(
                                     modifier = itemModifier.padding(top = 6.dp),
                                 )
                             } else {
+                                val shelfId = entry.shelf.id
+                                val onAddBooks = remember(shelfId) { { addBooksToShelf = shelfId } }
                                 ShelfListRow(
                                     entry = entry,
                                     coverOf = viewModel::coverFileFor,
@@ -866,6 +954,7 @@ fun LibraryScreen(
                 ShelfPanel(
                     entry = shelfEntry,
                     expanded = openShelfId == shelfEntry.shelf.id,
+                    startExpanded = restoredOpenShelfId == shelfEntry.shelf.id,
                     coverOf = viewModel::coverFileFor,
                     tileBounds = tileBounds,
                     selection = selection,
@@ -906,7 +995,12 @@ fun LibraryScreen(
                     },
                     // Unmount only once it has finished folding away — and only if
                     // nothing reopened it in the meantime.
-                    onClosed = { if (openShelfId == null) mountedShelf = null },
+                    onClosed = {
+                        if (openShelfId == null) {
+                            restoredOpenShelfId = null
+                            mountedShelf = null
+                        }
+                    },
                 )
             }
 
@@ -973,7 +1067,7 @@ fun LibraryScreen(
                         isInReadingQueue = target is MenuTarget.BookTarget &&
                             readingQueue.any { it.attachment?.id == target.bookId },
                         canEdit = menuBook?.format?.supportsMetadataEditing == true,
-                        onPreparse = menuBook?.takeIf { it.fileName != null }?.let { book ->
+                        onPreparse = menuBook?.takeIf { it.fileName != null && it.format != com.example.frogreader.data.model.BookFormat.PDF }?.let { book ->
                             {
                                 menuRequest = null
                                 startPreparse(book)
@@ -1057,7 +1151,7 @@ fun LibraryScreen(
             onDismiss = { preparseConfirm = null },
             onConfirm = {
                 preparseConfirm = null
-                viewModel.preparseBook(book)
+                viewModel.preparseBook(book, viewport)
                 preparseBookId = book.id
             },
         )
@@ -1172,40 +1266,64 @@ fun LibraryScreen(
 }
 
 /**
- * Case-insensitive match over shelf names and, for books, whatever [searchRank]
- * looks at — title and author first, then series and description.
+ * Word-prefix match over shelf names and, for books, SQLite FTS5 (`books_fts`) when
+ * [sqlRankedBooks] has settled for [query], or synchronous [LibrarySearchRepository.rankBook] on the typing
+ * frame before the background query arrives.
  *
- * Shelves and the books that answered best come first; the books found only by
- * their blurb follow, so a description match can never bury a title match.
- * Within each of those two groups the library's own order is kept.
+ * Shelves and title hits come first — whole-word matches ahead of word prefixes, then by the
+ * usual timestamp — keeping `Title > Author > Series > Description` so a blurb match can never
+ * bury a title match.
  */
 internal fun filterEntries(
     entries: List<LibraryEntry>,
     allBooks: List<Book>,
     query: String,
+    sqlRankedBooks: List<RankedLibraryBook>? = null,
 ): List<LibraryEntry> {
     val needle = query.trim()
     if (needle.isEmpty()) return entries
+    val tokens = SearchTextNormalizer.tokenize(needle)
+    if (tokens.isEmpty()) return emptyList()
 
     val shelves = entries.filterIsInstance<LibraryEntry.ShelfEntry>()
-        .filter { it.shelf.name.contains(needle, ignoreCase = true) }
-    val alreadyShown = shelves.flatMapTo(HashSet()) { shelf -> shelf.books.map { it.id } }
+        .mapNotNull { entry ->
+            val score = SearchTextNormalizer.matchScore(
+                listOf(SearchTextNormalizer.normalize(entry.shelf.name)),
+                tokens,
+            )
+            if (score > 0) score to entry else null
+        }
+    val alreadyShown = shelves.flatMapTo(HashSet()) { (_, shelf) -> shelf.books.map { it.id } }
+
     // Search reaches INTO shelves: a book you can't find is worse than a book
     // shown outside its shelf for the duration of a query.
-    val ranked = allBooks
-        .filter { it.id !in alreadyShown }
-        .mapNotNull { book -> searchRank(book, needle)?.let { book to it } }
+    val ranked: List<RankedLibraryBook> = if (sqlRankedBooks != null) {
+        sqlRankedBooks.filter { it.book.id !in alreadyShown }
+    } else {
+        allBooks
+            .filter { it.id !in alreadyShown }
+            .mapNotNull { book -> LibrarySearchRepository.rankBook(book, tokens) }
+    }
 
     // A shelf name is as direct a hit as a title, so shelves sit with the top
-    // group and are ordered against it by the usual timestamp.
-    val byTime = compareByDescending<LibraryEntry> { it.sortTs }.thenBy { it.id }
-    val direct = (shelves + ranked.filter { it.second <= 1 }.map { LibraryEntry.BookEntry(it.first) })
-        .sortedWith(byTime)
-    val indirect = ranked.filter { it.second > 1 }
-        .sortedBy { it.second }
-        .map { LibraryEntry.BookEntry(it.first) }
+    // group and are ordered against it by relevance, then the usual timestamp.
+    val topGroup = shelves.map { (score, entry) -> score to (entry as LibraryEntry) } +
+        ranked.filter { it.tier == 0 }.map { it.relevance to LibraryEntry.BookEntry(it.book) }
+    val titleEntries = topGroup
+        .sortedWith(
+            compareByDescending<Pair<Int, LibraryEntry>> { it.first }
+                .thenByDescending { it.second.sortTs }
+                .thenBy { it.second.id }
+        )
+        .map { it.second }
+    val otherEntries = ranked.filter { it.tier > 0 }
+        .sortedWith(
+            compareBy<RankedLibraryBook> { it.tier }
+                .thenByDescending { it.relevance }
+        )
+        .map { LibraryEntry.BookEntry(it.book) }
 
-    return direct + indirect
+    return titleEntries + otherEntries
 }
 
 // ----------------------------------------------------------------- header
@@ -1224,24 +1342,53 @@ private fun LibraryHeader(
     onHeroEdit: () -> Unit,
     onHeroDelete: () -> Unit,
     modifier: Modifier = Modifier,
+    settingsHasBadge: Boolean = false,
+    updateBanner: (@Composable () -> Unit)? = null,
 ) {
+    var lastBanner by remember { mutableStateOf(updateBanner) }
+    if (updateBanner != null) lastBanner = updateBanner
+
     FrogHeaderContent(
         query = query,
         onQueryChange = onQueryChange,
         searchHint = stringResource(R.string.library_search_hint),
         onOpenSettings = onOpenSettings,
+        settingsHasBadge = settingsHasBadge,
         modifier = modifier,
     ) {
-        if (heroBook != null) {
-            HeroCard(
-                book = heroBook,
-                coverFile = heroCover,
-                onOpenBook = { onOpenBook(heroBook) },
-                onDetails = onHeroDetails,
-                onPreparse = onHeroPreparse,
-                onEdit = onHeroEdit,
-                onDelete = onHeroDelete,
-            )
+        Column(modifier = Modifier.fillMaxWidth()) {
+            AnimatedVisibility(
+                visible = updateBanner != null,
+                enter = expandVertically(
+                    spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMediumLow,
+                    ),
+                ) + fadeIn(tween(200)),
+                exit = shrinkVertically(
+                    spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMedium,
+                    ),
+                ) + fadeOut(tween(140)),
+            ) {
+                Box(
+                    modifier = Modifier.padding(bottom = if (heroBook != null) 16.dp else 0.dp),
+                ) {
+                    lastBanner?.invoke()
+                }
+            }
+            if (heroBook != null) {
+                HeroCard(
+                    book = heroBook,
+                    coverFile = heroCover,
+                    onOpenBook = { onOpenBook(heroBook) },
+                    onDetails = onHeroDetails,
+                    onPreparse = onHeroPreparse,
+                    onEdit = onHeroEdit,
+                    onDelete = onHeroDelete,
+                )
+            }
         }
     }
 }
@@ -1290,65 +1437,7 @@ private fun HeroCard(
                 )
 
                 Spacer(Modifier.height(8.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(6.dp)
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(frog.chip),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(fraction)
-                            .fillMaxHeight()
-                            .clip(RoundedCornerShape(3.dp))
-                            .background(scheme.primary),
-                    )
-                }
-
-                // Progress and chapter remainder share the full width below
-                // the bar; the latter can shrink on narrow screens.
-                Spacer(Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Text(
-                        text = buildAnnotatedString {
-                            withStyle(
-                                SpanStyle(
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    letterSpacing = (-0.2).sp,
-                                    color = scheme.primary,
-                                ),
-                            ) { append("$percent%") }
-                            withStyle(SpanStyle(color = scheme.onSurfaceVariant)) {
-                                append(" ")
-                                append(stringResource(R.string.library_read_label))
-                            }
-                        },
-                        fontSize = 12.sp,
-                        // SpanStyle carries no line height — it belongs here.
-                        lineHeight = 16.sp,
-                        maxLines = 1,
-                    )
-                    Text(
-                        text = chapterLine(book),
-                        lineHeight = 16.sp,
-                        color = scheme.onSurfaceVariant,
-                        textAlign = TextAlign.End,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        autoSize = TextAutoSize.StepBased(
-                            minFontSize = 10.sp,
-                            maxFontSize = 12.sp,
-                            stepSize = 0.5.sp,
-                        ),
-                        modifier = Modifier.weight(1f),
-                    )
-                }
+                HeroProgress(book, fraction, percent)
 
                 Spacer(Modifier.height(10.dp))
                 Row(
@@ -1403,7 +1492,7 @@ private fun HeroCard(
                             canEdit = book.format.supportsMetadataEditing,
                             onDismiss = { menuOpen = false },
                             onDetails = { menuOpen = false; onDetails() },
-                            onPreparse = if (book.fileName != null) {
+                            onPreparse = if (book.fileName != null && book.format != com.example.frogreader.data.model.BookFormat.PDF) {
                                 { menuOpen = false; onPreparse() }
                             } else null,
                             onEdit = { menuOpen = false; onEdit() },
@@ -1424,13 +1513,9 @@ private fun HeroCover(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val spec = spring<Float>(
-        stiffness = Spring.StiffnessMediumLow,
-        dampingRatio = Spring.DampingRatioMediumBouncy,
-    )
-    val scale by animateFloatAsState(if (pressed) 0.94f else 1f, spec, label = "heroCoverScale")
-    val rotation by animateFloatAsState(if (pressed) -1.5f else 0f, spec, label = "heroCoverTilt")
-    val corner by animateFloatAsState(if (pressed) 30f else 16f, spec, label = "heroCoverCorner")
+    val scale by animateFloatAsState(if (pressed) 0.94f else 1f, HeroCoverPressSpec, label = "heroCoverScale")
+    val rotation by animateFloatAsState(if (pressed) -1.5f else 0f, HeroCoverPressSpec, label = "heroCoverTilt")
+    val corner by animateFloatAsState(if (pressed) 30f else 16f, HeroCoverPressSpec, label = "heroCoverCorner")
 
     Box(
         modifier = Modifier
@@ -1467,28 +1552,28 @@ private fun HeroMenu(
         onDismissRequest = onDismiss,
         tonalElevation = 0.dp,
     ) {
-        if (canEdit) HeroMenuItem(
+        if (canEdit) FlatMenuItem(
             icon = Icons.Rounded.Edit,
             label = stringResource(R.string.library_menu_edit),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             textColor = MaterialTheme.colorScheme.onSurface,
             onClick = onEdit,
         )
-        if (onPreparse != null) HeroMenuItem(
+        if (onPreparse != null) FlatMenuItem(
             icon = Icons.Outlined.AutoStories,
             label = stringResource(R.string.library_menu_preparse),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             textColor = MaterialTheme.colorScheme.onSurface,
             onClick = onPreparse,
         )
-        HeroMenuItem(
+        FlatMenuItem(
             icon = Icons.Rounded.Info,
             label = stringResource(R.string.library_menu_info),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             textColor = MaterialTheme.colorScheme.onSurface,
             onClick = onDetails,
         )
-        HeroMenuItem(
+        FlatMenuItem(
             icon = Icons.Rounded.Delete,
             label = stringResource(R.string.library_delete_confirm),
             tint = MaterialTheme.colorScheme.error,
@@ -1496,33 +1581,6 @@ private fun HeroMenu(
             onClick = onDelete,
         )
     }
-}
-
-@Composable
-private fun HeroMenuItem(
-    icon: ImageVector,
-    label: String,
-    tint: Color,
-    textColor: Color,
-    onClick: () -> Unit,
-) {
-    DropdownMenuItem(
-        text = {
-            Text(
-                text = label.uppercase(),
-                fontSize = 12.sp,
-                lineHeight = 16.sp,
-                fontWeight = FontWeight.Medium,
-                letterSpacing = 1.sp,
-                color = textColor,
-            )
-        },
-        leadingIcon = {
-            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
-        },
-        onClick = onClick,
-        contentPadding = PaddingValues(horizontal = 18.dp),
-    )
 }
 
 // ------------------------------------------------------------ section row
@@ -1592,11 +1650,10 @@ private fun SectionRow(
                     onClick = onClearSelection,
                 )
             } else {
-                val modes = listOf(LibraryViewMode.GRID, LibraryViewMode.LIST)
                 FrogSegmentedControl(
-                    count = modes.size,
-                    selectedIndex = modes.indexOf(viewMode),
-                    onSelect = { onViewMode(modes[it]) },
+                    count = LibraryViewModes.size,
+                    selectedIndex = LibraryViewModes.indexOf(viewMode),
+                    onSelect = { onViewMode(LibraryViewModes[it]) },
                     containerColor = scheme.surfaceContainerHigh,
                     indicatorColor = scheme.surface,
                     contentColor = scheme.onSurfaceVariant,
@@ -1637,55 +1694,21 @@ private fun SortMenuLabel(
     sortMode: LibrarySortMode,
     onSortMode: (LibrarySortMode) -> Unit,
 ) {
-    val scheme = MaterialTheme.colorScheme
     var open by remember { mutableStateOf(false) }
 
     Box {
-        Row(
-            modifier = Modifier
-                .clip(RoundedCornerShape(10.dp))
-                .clickable { open = true }
-                .padding(horizontal = 2.dp, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(
-                text = stringResource(sortMode.labelRes()).uppercase(),
-                fontSize = 12.sp,
-                lineHeight = 14.sp,
-                fontWeight = FontWeight.Medium,
-                letterSpacing = 1.2.sp,
-                color = scheme.onSurface,
-            )
-            Icon(
-                imageVector = Icons.Rounded.ArrowDropDown,
-                contentDescription = stringResource(R.string.library_sort_menu),
-                tint = scheme.onSurfaceVariant,
-                modifier = Modifier.size(16.dp),
-            )
-        }
-
+        FlatSortTrigger(
+            label = stringResource(sortMode.labelRes()),
+            description = stringResource(R.string.library_sort_menu),
+            expanded = open,
+            onClick = { open = true },
+        )
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             LibrarySortMode.entries.forEach { mode ->
-                DropdownMenuItem(
-                    text = { Text(stringResource(mode.labelRes())) },
-                    onClick = {
-                        open = false
-                        if (mode != sortMode) onSortMode(mode)
-                    },
-                    leadingIcon = {
-                        if (mode == sortMode) {
-                            Icon(
-                                imageVector = Icons.Rounded.Check,
-                                contentDescription = null,
-                                tint = scheme.primary,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        } else {
-                            Spacer(Modifier.size(18.dp))
-                        }
-                    },
-                )
+                FlatSortOption(stringResource(mode.labelRes()), mode == sortMode) {
+                    open = false
+                    if (mode != sortMode) onSortMode(mode)
+                }
             }
         }
     }
@@ -1860,18 +1883,20 @@ private fun BookGridTile(
 ) {
     // A book that has just been added grows into its slot while the tiles
     // around it slide aside — the same arrival a new folder gets.
-    val arrival by rememberEntryArrival(book.id, pop)
+    val arrival = rememberEntryArrival(book.id, pop)
+    val arrivalAnimating by remember(arrival) { derivedStateOf { arrival.value < 1f } }
     val frog = LocalFrogColors.current
     val percent = book.libraryReadPercent
 
     Column(
-        modifier = if (arrival < 1f) {
+        modifier = if (arrivalAnimating) {
             modifier.graphicsLayer {
                 // Grows from ShelfPopFrom into place. A layer, so the arrival
                 // costs a draw and not a re-measure of the row it lands in.
-                scaleX = ShelfPopFrom + (1f - ShelfPopFrom) * arrival
-                scaleY = ShelfPopFrom + (1f - ShelfPopFrom) * arrival
-                alpha = arrival
+                val progress = arrival.value
+                scaleX = ShelfPopFrom + (1f - ShelfPopFrom) * progress
+                scaleY = ShelfPopFrom + (1f - ShelfPopFrom) * progress
+                alpha = progress
             }
         } else {
             modifier
@@ -1941,14 +1966,14 @@ private fun ShelfGridTile(
     val frog = LocalFrogColors.current
     val extra = entry.books.size - 4
     val arrival = rememberEntryArrival(entry.shelf.id, pop)
-    val arrivalAnimating = arrival.value < 1f
+    val arrivalAnimating by remember(arrival) { derivedStateOf { arrival.value < 1f } }
 
     Column(modifier = modifier) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
-                .clip(RoundedCornerShape(22.dp))
+                .clip(ShelfTileShape)
                 .background(frog.folder)
                 // hapticFeedbackEnabled = false: the long-press haptic is fired once by
                 // onEntryLongPress, and combinedClickable fires its own — the two
@@ -2012,7 +2037,7 @@ private fun ShelfGridTile(
                                                 base
                                             }
                                         }
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .clip(MiniCoverShape)
                                         .background(
                                             // Empty slots need to read as plates in
                                             // every theme; `pill60` is near-black in
@@ -2031,6 +2056,7 @@ private fun ShelfGridTile(
                                             coverFile = coverOf(book),
                                             titleSize = 0.sp,
                                             padding = 0.dp,
+                                            mini = true,
                                         )
                                     }
                                     // The count of what is NOT shown, over the last
@@ -2122,7 +2148,8 @@ private fun BookListRow(
     shape: RoundedCornerShape,
     modifier: Modifier = Modifier,
 ) {
-    val arrival by rememberEntryArrival(book.id, pop)
+    val arrival = rememberEntryArrival(book.id, pop)
+    val arrivalAnimating by remember(arrival) { derivedStateOf { arrival.value < 1f } }
     val frog = LocalFrogColors.current
     val scheme = MaterialTheme.colorScheme
     val fraction = book.libraryProgressFraction
@@ -2132,11 +2159,12 @@ private fun BookListRow(
     Box(
         modifier = modifier
             .let { base ->
-                if (arrival < 1f) {
+                if (arrivalAnimating) {
                     base.graphicsLayer {
-                        scaleX = ShelfPopFrom + (1f - ShelfPopFrom) * arrival
-                        scaleY = ShelfPopFrom + (1f - ShelfPopFrom) * arrival
-                        alpha = arrival
+                        val progress = arrival.value
+                        scaleX = ShelfPopFrom + (1f - ShelfPopFrom) * progress
+                        scaleY = ShelfPopFrom + (1f - ShelfPopFrom) * progress
+                        alpha = progress
                     }
                 } else {
                     base
@@ -2233,12 +2261,13 @@ private fun ShelfListRow(
 ) {
     val scheme = MaterialTheme.colorScheme
     val arrival = rememberEntryArrival(entry.shelf.id, pop)
+    val arrivalAnimating by remember(arrival) { derivedStateOf { arrival.value < 1f } }
 
     Column(
         modifier = modifier
             .fillMaxWidth()
             .let { base ->
-                if (arrival.value < 1f) {
+                if (arrivalAnimating) {
                     // The whole card is the folder here, so all of it pops.
                     base.graphicsLayer {
                         scaleX = lerp(ShelfPopFrom, 1f, arrival.value)
@@ -2350,7 +2379,7 @@ private fun ShelfListRow(
                     Box(
                         modifier = Modifier
                             .size(width = spineWidth, height = spineWidth * 3 / 2)
-                            .clip(RoundedCornerShape(8.dp)),
+                            .clip(MiniCoverShape),
                         contentAlignment = Alignment.Center,
                     ) {
                         BookCover(
@@ -2359,6 +2388,7 @@ private fun ShelfListRow(
                             titleSize = 5.5.sp,
                             padding = 4.dp,
                             alignBottom = true,
+                            mini = true,
                         )
                         // The count rides the last spine there is room for, the
                         // same way it rides the fourth cover of a grid tile.
@@ -2487,4 +2517,54 @@ private fun chapterLine(book: Book): String {
         val fraction = book.libraryProgressFraction
         stringResource(R.string.library_percent_left, ((1f - fraction) * 100).roundToInt())
     }
+}
+
+@Composable
+private fun HeroProgress(book: Book, fraction: Float, percent: Int) {
+    val scheme = MaterialTheme.colorScheme
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        Column {
+            val chapter = book.progress.chapterFraction?.takeIf { it.isFinite() }?.coerceIn(0f, 1f)
+            val pagesLeft = book.progress.pagesLeftInChapter
+            val showPages = chapter != null && pagesLeft >= 0 && this@BoxWithConstraints.maxWidth >= 196.dp * LocalDensity.current.fontScale
+            val chapterWeight = if (showPages) 1.6f else 1f
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                HeroProgressTrack(fraction, scheme.primary, Modifier.weight(1f))
+                if (chapter != null) HeroProgressTrack(chapter, scheme.tertiary, Modifier.weight(chapterWeight))
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                HeroProgressLabel(stringResource(R.string.library_book_fraction, percent), scheme.primary, Modifier.weight(1f))
+                if (chapter != null) {
+                    HeroProgressLabel(
+                        if (showPages) stringResource(R.string.library_chapter_with_pages, (chapter * 100).roundToInt(), pagesLeft)
+                        else stringResource(R.string.library_chapter_fraction, (chapter * 100).roundToInt()),
+                        scheme.tertiary, Modifier.weight(chapterWeight),
+                    )
+                } else {
+                    HeroProgressLabel(chapterLine(book), scheme.onSurfaceVariant, Modifier.weight(1.5f))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HeroProgressTrack(value: Float, tint: Color, modifier: Modifier) {
+    androidx.compose.material3.LinearProgressIndicator(
+        progress = { value },
+        modifier = modifier.height(6.dp),
+        color = tint,
+        trackColor = tint.copy(alpha = 0.16f),
+        gapSize = 3.dp,
+    )
+}
+
+@Composable
+private fun HeroProgressLabel(label: String, tint: Color, modifier: Modifier) {
+    Text(
+        label, modifier = modifier, color = tint, fontWeight = FontWeight.SemiBold,
+        maxLines = 1, lineHeight = 16.sp, overflow = TextOverflow.Ellipsis,
+        autoSize = TextAutoSize.StepBased(10.sp, 13.sp, 0.5.sp),
+    )
 }

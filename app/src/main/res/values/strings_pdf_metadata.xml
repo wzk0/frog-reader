@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pdf_metadata_show">显示内嵌元数据</string>
+    <string name="pdf_metadata_hide">隐藏内嵌元数据</string>
+</resources>

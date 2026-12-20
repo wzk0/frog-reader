@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pdf_saved_highlights">高亮</string>
+    <string name="pdf_saved_notes">笔记</string>
+    <string name="pdf_saved_highlights_empty">在 PDF 里选中文字后点「高亮」，就会保存到这里。</string>
+    <string name="pdf_saved_notes_empty">在 PDF 里选中文字后点「添加笔记」，记录的想法会保存在这里。</string>
+    <string name="pdf_saved_add_note">添加笔记</string>
+    <string name="pdf_saved_edit_note">编辑笔记</string>
+    <string name="pdf_saved_note_label">笔记</string>
+</resources>

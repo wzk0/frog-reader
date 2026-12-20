@@ -18,6 +18,8 @@ env:
   JAVA_VERSION: '21'
   ANDROID_PLATFORM: 'platforms;android-37.0'
   ANDROID_BUILD_TOOLS: 'build-tools;37.0.0'
+  ANDROID_NDK: 'ndk;30.0.16248370'
+  ANDROID_CMAKE: 'cmake;3.22.1'
 
 jobs:
   verify:
@@ -43,10 +45,25 @@ jobs:
           (set +o pipefail; yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null)
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
             "${{ env.ANDROID_PLATFORM }}" \
-            "${{ env.ANDROID_BUILD_TOOLS }}"
+            "${{ env.ANDROID_BUILD_TOOLS }}" \
+            "${{ env.ANDROID_NDK }}" \
+            "${{ env.ANDROID_CMAKE }}"
+
+      - name: Set up Rust and cargo-ndk
+        run: |
+          # rust-toolchain.toml pins the toolchain and the Android targets.
+          rustup show
+          cargo install cargo-ndk --version 4.1.2 --locked
 
       - name: Grant execute permission
         run: chmod +x gradlew
+
+      # The native engine: formatting, lints and its own unit tests.
+      - name: Check Rust workspace
+        run: |
+          cargo fmt --manifest-path rust/Cargo.toml --all -- --check
+          cargo clippy --manifest-path rust/Cargo.toml --workspace --all-targets --all-features --locked -- -D warnings
+          cargo test --manifest-path rust/Cargo.toml --workspace --locked
 
       # `test` runs the suite AGP actually creates here — the debug unit-test
       # variant; the optimised release variant has none.

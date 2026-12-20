@@ -56,10 +56,6 @@
         <item quantity="one">保留最近 %1$d 次备份</item>
         <item quantity="other">保留最近 %1$d 次备份</item>
     </plurals>
-    <plurals name="profile_achievements_progress">
-        <item quantity="one">已解锁 %1$d / %2$d</item>
-        <item quantity="other">已解锁 %1$d / %2$d</item>
-    </plurals>
     <plurals name="scan_looking">
         <item quantity="one">目前已找到 %1$d 本…</item>
         <item quantity="other">目前已找到 %1$d 本…</item>
@@ -83,5 +79,25 @@
     <plurals name="backup_log_entries_count">
         <item quantity="one">%1$d 条记录</item>
         <item quantity="other">%1$d 条记录</item>
+    </plurals>
+    <plurals name="profile_search_results_count">
+        <item quantity="one">%1$d 条结果</item>
+        <item quantity="other">%1$d 条结果</item>
+    </plurals>
+    <plurals name="profile_search_more_quotes">
+        <item quantity="one">再显示 %1$d 条摘录</item>
+        <item quantity="other">再显示 %1$d 条摘录</item>
+    </plurals>
+    <plurals name="profile_search_more_bookmarks">
+        <item quantity="one">再显示 %1$d 个书签</item>
+        <item quantity="other">再显示 %1$d 个书签</item>
+    </plurals>
+    <plurals name="profile_search_more_queue">
+        <item quantity="one">再显示 %1$d 个待读条目</item>
+        <item quantity="other">再显示 %1$d 个待读条目</item>
+    </plurals>
+    <plurals name="profile_search_more_log">
+        <item quantity="one">再显示 %1$d 条阅读记录</item>
+        <item quantity="other">再显示 %1$d 条阅读记录</item>
     </plurals>
 </resources>

@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import com.example.frogreader.data.AppTheme
+import com.example.frogreader.data.model.ProfileSearchCategory
 import com.example.frogreader.data.model.QuoteColor
 
 /**
@@ -124,13 +125,12 @@ val AppTheme.descriptionRes: Int
 val AppTheme.swatch: Pair<Color, Color>
     get() = colorSchemeFor(this).let { it.surface to it.primary }
 
-/** Floating controls use a raised surface tone across palettes. */
-val ColorScheme.floatingSurface: Color
-    get() = if (surface.luminance() > 0.5f) surfaceContainerLow else surfaceContainerHigh
-
-/** Cards inside a floating surface need their own tone to remain distinct. */
+/** Floating controls stay light on light palettes, including Material You. */
 internal val ColorScheme.floatingContentSurface: Color
     get() = if (surface.luminance() > 0.5f) surfaceContainer else surfaceContainerHighest
+
+val ColorScheme.floatingSurface: Color
+    get() = if (surface.luminance() > 0.5f) surfaceContainerLowest else surfaceContainerHigh
 
 /** Saved highlight colors share named inks across the page, picker and quote cards. */
 fun ColorScheme.quoteInk(color: QuoteColor): Color {
@@ -181,6 +181,89 @@ data class ProfileLandscapeColors(
     val actionSecondary: Color = onAction,
 )
 
+/** Semantic palette for a single category section in Profile Global Search. */
+@Immutable
+data class ProfileSearchCategoryPalette(
+    val headerInk: Color,
+    val cardContainer: Color,
+    val cardBorder: Color,
+    val cardDivider: Color,
+    val iconBadgeContainer: Color,
+    val iconInk: Color,
+    val titleInk: Color,
+    val subtitleInk: Color,
+    val accentInk: Color,
+    val highlightFill: Color,
+    val highlightInk: Color,
+)
+
+/** Chrome and category palettes for Profile Global Search. */
+@Immutable
+data class ProfileSearchColors(
+    val searchBarContainer: Color,
+    val searchBarBorder: Color,
+    val categoryOrderContainer: Color,
+    val categoryOrderBorder: Color,
+    val dragHandleContainer: Color,
+    val quotes: ProfileSearchCategoryPalette,
+    val bookmarks: ProfileSearchCategoryPalette,
+    val readingQueue: ProfileSearchCategoryPalette,
+    val readingLog: ProfileSearchCategoryPalette,
+) {
+    fun paletteFor(category: ProfileSearchCategory): ProfileSearchCategoryPalette = when (category) {
+        ProfileSearchCategory.QUOTES -> quotes
+        ProfileSearchCategory.BOOKMARKS -> bookmarks
+        ProfileSearchCategory.READING_QUEUE -> readingQueue
+        ProfileSearchCategory.READING_LOG -> readingLog
+    }
+}
+
+/** Split two-part status pill palette for Reading Log cards. */
+@Immutable
+data class ReadingLogSplitPillColors(
+    val leadingFill: Color,
+    val leadingInk: Color,
+    val trailingFill: Color,
+    val trailingInk: Color,
+    val border: Color,
+)
+
+/** Qualitative verdict badge palette for Reading Log ratings. */
+@Immutable
+data class ReadingLogBadgeColors(
+    val fill: Color,
+    val ink: Color,
+    val border: Color,
+)
+
+/** Reading Log hub, card, split-pill, verdict, and review-note palette. */
+@Immutable
+data class ReadingLogColors(
+    val filterTrack: Color,
+    val filterBorder: Color,
+    val cardBorder: Color,
+    val noteContainer: Color,
+    val noteBorder: Color,
+    val inProgress: ReadingLogSplitPillColors,
+    val finished: ReadingLogSplitPillColors,
+    val abandoned: ReadingLogSplitPillColors,
+    val verdict5: ReadingLogBadgeColors,
+    val verdict4: ReadingLogBadgeColors,
+    val verdict3: ReadingLogBadgeColors,
+    val verdict2: ReadingLogBadgeColors,
+    val verdict1: ReadingLogBadgeColors,
+)
+
+/** Semantic bar and legend segment palette for Storage settings. */
+@Immutable
+data class StorageSegmentColors(
+    val books: Color,
+    val covers: Color,
+    val fonts: Color,
+    val cache: Color,
+    val data: Color,
+)
+
 /**
  * App-specific surfaces and decoration. Controls derive from the Material
  * roles; only scoped artwork and the header gradient need separate colors.
@@ -201,11 +284,7 @@ data class FrogExtraColors(
     val pill60: Color,
     /** Veil drawn over a book that is currently being dragged. */
     val lift: Color,
-    /** The floating nav bar pill. */
-    val nav: Color,
-    /** Matched accent for the selected dock tab and its floating action button. */
-    val dockAccent: Color,
-    val onDockAccent: Color,
+    val dock: FrogDockColors,
     /** Shelf background, and the progress fill of a list row. */
     val folder: Color,
     /** Soft gold background reserved for completed books in the library list. */
@@ -221,7 +300,35 @@ data class FrogExtraColors(
     val profileBottom: Color,
     val onProfile: Color,
     val profileLandscape: ProfileLandscapeColors,
+    /** Scoped chrome and 5-category semantic palettes for Profile Global Search. */
+    val profileSearch: ProfileSearchColors,
+    /** Scoped surfaces and semantic status/verdict badges for Reading Log. */
+    val readingLog: ReadingLogColors,
+    /** Distinct ≥3:1 storage breakdown segment and legend dot colors. */
+    val storageSegments: StorageSegmentColors,
 )
+
+@Immutable
+data class FrogDockColors(
+    val container: Color,
+    val content: Color,
+    val selection: Color,
+    val onSelection: Color,
+    val action: Color,
+    val onAction: Color,
+)
+
+private fun ColorScheme.dockColors(dark: Boolean = false) = FrogDockColors(
+    container = if (dark) surfaceContainerHigh else surfaceContainerLowest,
+    content = onSurfaceVariant,
+    selection = if (dark) primary else primaryContainer,
+    onSelection = if (dark) onPrimary else onPrimaryContainer,
+    action = primary,
+    onAction = onPrimary,
+)
+
+private val MidnightDockAccent = Color(0xFF61D595)
+private val MidnightDockInk = Color(0xFF072618)
 
 // Completion is a semantic gold accent, including with Material You enabled.
 private val LightCompletionFill = Color(0xFFF3E5BE)
@@ -229,20 +336,372 @@ private val LightCompletionInk = Color(0xFF805B10)
 private val DarkCompletionFill = Color(0xFF342B16)
 private val DarkCompletionInk = Color(0xFFE8C568)
 
+private val LightProfileSearchColors by lazy {
+    val scheme = LightColorScheme
+    ProfileSearchColors(
+        searchBarContainer = scheme.surfaceContainerLowest,
+        searchBarBorder = scheme.outlineVariant,
+        categoryOrderContainer = scheme.surfaceContainerLowest,
+        categoryOrderBorder = scheme.outlineVariant,
+        dragHandleContainer = scheme.surfaceContainerHigh,
+        quotes = ProfileSearchCategoryPalette(
+            headerInk = Color(0xFF78510A),
+            cardContainer = Color(0xFFFCF8EE),
+            cardBorder = Color(0xFFEBE1CA),
+            cardDivider = Color(0xFFEBE1CA),
+            iconBadgeContainer = Color(0xFFF3E7C9),
+            iconInk = Color(0xFF78510A),
+            titleInk = Color(0xFF241E12),
+            subtitleInk = Color(0xFF5E533E),
+            accentInk = Color(0xFF78510A),
+            highlightFill = Color(0xFFF2DFB1),
+            highlightInk = Color(0xFF382400),
+        ),
+        bookmarks = ProfileSearchCategoryPalette(
+            headerInk = Color(0xFF1D5685),
+            cardContainer = Color(0xFFF2F7FC),
+            cardBorder = Color(0xFFD6E4F0),
+            cardDivider = Color(0xFFD6E4F0),
+            iconBadgeContainer = Color(0xFFDCEBF8),
+            iconInk = Color(0xFF1D5685),
+            titleInk = Color(0xFF16222C),
+            subtitleInk = Color(0xFF465868),
+            accentInk = Color(0xFF1D5685),
+            highlightFill = Color(0xFFCDE2F6),
+            highlightInk = Color(0xFF0B2A44),
+        ),
+        readingQueue = ProfileSearchCategoryPalette(
+            headerInk = Color(0xFF1E6349),
+            cardContainer = Color(0xFFF1F9F4),
+            cardBorder = Color(0xFFD2E8DC),
+            cardDivider = Color(0xFFD2E8DC),
+            iconBadgeContainer = Color(0xFFD8EFE2),
+            iconInk = Color(0xFF1E6349),
+            titleInk = Color(0xFF16261F),
+            subtitleInk = Color(0xFF445D52),
+            accentInk = Color(0xFF1E6349),
+            highlightFill = Color(0xFFC4E7D3),
+            highlightInk = Color(0xFF0B2E20),
+        ),
+        readingLog = ProfileSearchCategoryPalette(
+            headerInk = Color(0xFF5D3D8C),
+            cardContainer = Color(0xFFF7F3FC),
+            cardBorder = Color(0xFFE1D6F0),
+            cardDivider = Color(0xFFE1D6F0),
+            iconBadgeContainer = Color(0xFFE8DDF7),
+            iconInk = Color(0xFF5D3D8C),
+            titleInk = Color(0xFF221A2E),
+            subtitleInk = Color(0xFF574A6B),
+            accentInk = Color(0xFF5D3D8C),
+            highlightFill = Color(0xFFDCCBF5),
+            highlightInk = Color(0xFF2A144A),
+        ),
+    )
+}
+
+private val BeigeProfileSearchColors by lazy {
+    val scheme = BeigeColorScheme
+    ProfileSearchColors(
+        searchBarContainer = scheme.surfaceContainerLowest,
+        searchBarBorder = scheme.outlineVariant,
+        categoryOrderContainer = scheme.surfaceContainerLowest,
+        categoryOrderBorder = scheme.outlineVariant,
+        dragHandleContainer = scheme.surfaceContainerHigh,
+        quotes = ProfileSearchCategoryPalette(
+            headerInk = Color(0xFF6E4908),
+            cardContainer = Color(0xFFFFF9EC),
+            cardBorder = Color(0xFFE6D7BD),
+            cardDivider = Color(0xFFE6D7BD),
+            iconBadgeContainer = Color(0xFFF2E3C4),
+            iconInk = Color(0xFF6E4908),
+            titleInk = Color(0xFF2E2416),
+            subtitleInk = Color(0xFF61513B),
+            accentInk = Color(0xFF6E4908),
+            highlightFill = Color(0xFFEED8AD),
+            highlightInk = Color(0xFF362100),
+        ),
+        bookmarks = ProfileSearchCategoryPalette(
+            headerInk = Color(0xFF245073),
+            cardContainer = Color(0xFFF6F7F7),
+            cardBorder = Color(0xFFD5DCE0),
+            cardDivider = Color(0xFFD5DCE0),
+            iconBadgeContainer = Color(0xFFDDE7EE),
+            iconInk = Color(0xFF245073),
+            titleInk = Color(0xFF222A30),
+            subtitleInk = Color(0xFF4C5963),
+            accentInk = Color(0xFF245073),
+            highlightFill = Color(0xFFCBDCE9),
+            highlightInk = Color(0xFF102A40),
+        ),
+        readingQueue = ProfileSearchCategoryPalette(
+            headerInk = Color(0xFF265A42),
+            cardContainer = Color(0xFFF6FAF5),
+            cardBorder = Color(0xFFD4E1D3),
+            cardDivider = Color(0xFFD4E1D3),
+            iconBadgeContainer = Color(0xFFDCEAD9),
+            iconInk = Color(0xFF265A42),
+            titleInk = Color(0xFF212B24),
+            subtitleInk = Color(0xFF4B5C50),
+            accentInk = Color(0xFF265A42),
+            highlightFill = Color(0xFFC8E0C8),
+            highlightInk = Color(0xFF102E1E),
+        ),
+        readingLog = ProfileSearchCategoryPalette(
+            headerInk = Color(0xFF613E78),
+            cardContainer = Color(0xFFFAF6F9),
+            cardBorder = Color(0xFFE2D5E0),
+            cardDivider = Color(0xFFE2D5E0),
+            iconBadgeContainer = Color(0xFFEADCE8),
+            iconInk = Color(0xFF613E78),
+            titleInk = Color(0xFF2B2130),
+            subtitleInk = Color(0xFF5D4C64),
+            accentInk = Color(0xFF613E78),
+            highlightFill = Color(0xFFDEC8DC),
+            highlightInk = Color(0xFF2D143B),
+        ),
+    )
+}
+
+private val MidnightProfileSearchColors = ProfileSearchColors(
+    searchBarContainer = Color(0xFF131D16),
+    searchBarBorder = Color(0xFF233227),
+    categoryOrderContainer = Color(0xFF121A14),
+    categoryOrderBorder = Color(0xFF223026),
+    dragHandleContainer = Color(0xFF202A22),
+    quotes = ProfileSearchCategoryPalette(
+        headerInk = Color(0xFFE0B86B),
+        cardContainer = Color(0xFF231F14),
+        cardBorder = Color(0xFF332D1D),
+        cardDivider = Color(0xFF3A3322),
+        iconBadgeContainer = Color(0xFF332D1D),
+        iconInk = Color(0xFFE0B86B),
+        titleInk = Color(0xFFF3EFE6),
+        subtitleInk = Color(0xFFB5AC99),
+        accentInk = Color(0xFFE0B86B),
+        highlightFill = Color(0xFF473F29),
+        highlightInk = Color(0xFFFFF8E8),
+    ),
+    bookmarks = ProfileSearchCategoryPalette(
+        headerInk = Color(0xFF87BCE8),
+        cardContainer = Color(0xFF13202B),
+        cardBorder = Color(0xFF1E3142),
+        cardDivider = Color(0xFF233646),
+        iconBadgeContainer = Color(0xFF1E3142),
+        iconInk = Color(0xFF87BCE8),
+        titleInk = Color(0xFFEAF2F8),
+        subtitleInk = Color(0xFF9BB0C1),
+        accentInk = Color(0xFF87BCE8),
+        highlightFill = Color(0xFF2B445A),
+        highlightInk = Color(0xFFF2F8FF),
+    ),
+    readingQueue = ProfileSearchCategoryPalette(
+        headerInk = Color(0xFF7BD69B),
+        cardContainer = Color(0xFF13241B),
+        cardBorder = Color(0xFF1E3629),
+        cardDivider = Color(0xFF223B2D),
+        iconBadgeContainer = Color(0xFF1E3629),
+        iconInk = Color(0xFF7BD69B),
+        titleInk = Color(0xFFE9F4EC),
+        subtitleInk = Color(0xFF9DB6A5),
+        accentInk = Color(0xFF7BD69B),
+        highlightFill = Color(0xFF294B38),
+        highlightInk = Color(0xFFF0FFF5),
+    ),
+    readingLog = ProfileSearchCategoryPalette(
+        headerInk = Color(0xFFC5A8EB),
+        cardContainer = Color(0xFF20182B),
+        cardBorder = Color(0xFF2F2340),
+        cardDivider = Color(0xFF352846),
+        iconBadgeContainer = Color(0xFF2F2340),
+        iconInk = Color(0xFFC5A8EB),
+        titleInk = Color(0xFFF1ECF8),
+        subtitleInk = Color(0xFFB1A3C4),
+        accentInk = Color(0xFFC5A8EB),
+        highlightFill = Color(0xFF43335A),
+        highlightInk = Color(0xFFF9F4FF),
+    ),
+)
+
+private val LightReadingLogColors by lazy {
+    val scheme = LightColorScheme
+    ReadingLogColors(
+        filterTrack = scheme.surfaceContainer,
+        filterBorder = scheme.outlineVariant,
+        cardBorder = Color(0xFFE3E8EB),
+        noteContainer = Color(0xFFF4F6F7),
+        noteBorder = Color(0xFFE1E6E9),
+        inProgress = ReadingLogSplitPillColors(
+            leadingFill = scheme.primaryContainer,
+            leadingInk = scheme.onPrimaryContainer,
+            trailingFill = Color(0xFFF4F6F7),
+            trailingInk = scheme.onSurface,
+            border = Color(0xFFB5D9C5),
+        ),
+        finished = ReadingLogSplitPillColors(
+            leadingFill = LightCompletionFill,
+            leadingInk = LightCompletionInk,
+            trailingFill = Color(0xFFF4F6F7),
+            trailingInk = scheme.onSurface,
+            border = Color(0xFFDFC994),
+        ),
+        abandoned = ReadingLogSplitPillColors(
+            leadingFill = Color(0xFFE5EAEC),
+            leadingInk = Color(0xFF4C5752),
+            trailingFill = Color(0xFFF4F6F7),
+            trailingInk = scheme.onSurfaceVariant,
+            border = Color(0xFFD4DCE0),
+        ),
+        verdict5 = ReadingLogBadgeColors(
+            fill = Color(0xFFF7E8BF),
+            ink = Color(0xFF73510A),
+            border = Color(0xFFDFC994),
+        ),
+        verdict4 = ReadingLogBadgeColors(
+            fill = Color(0xFFDDF0E6),
+            ink = Color(0xFF1E513B),
+            border = Color(0xFFB5D9C5),
+        ),
+        verdict3 = ReadingLogBadgeColors(
+            fill = Color(0xFFEDF1F3),
+            ink = Color(0xFF45544E),
+            border = Color(0xFFD4DCE0),
+        ),
+        verdict2 = ReadingLogBadgeColors(
+            fill = Color(0xFFF1F3F5),
+            ink = Color(0xFF54605B),
+            border = Color(0xFFD8DFE2),
+        ),
+        verdict1 = ReadingLogBadgeColors(
+            fill = Color(0xFFFCE5E2),
+            ink = Color(0xFF94312A),
+            border = Color(0xFFEBC0BA),
+        ),
+    )
+}
+
+private val BeigeReadingLogColors by lazy {
+    val scheme = BeigeColorScheme
+    ReadingLogColors(
+        filterTrack = scheme.surfaceContainer,
+        filterBorder = scheme.outlineVariant,
+        cardBorder = Color(0xFFE5D8C6),
+        noteContainer = Color(0xFFF4ECE1),
+        noteBorder = Color(0xFFDFD1BF),
+        inProgress = ReadingLogSplitPillColors(
+            leadingFill = scheme.primaryContainer,
+            leadingInk = scheme.onPrimaryContainer,
+            trailingFill = Color(0xFFF5EDE2),
+            trailingInk = scheme.onSurface,
+            border = Color(0xFFD8C4AC),
+        ),
+        finished = ReadingLogSplitPillColors(
+            leadingFill = LightCompletionFill,
+            leadingInk = LightCompletionInk,
+            trailingFill = Color(0xFFF5EDE2),
+            trailingInk = scheme.onSurface,
+            border = Color(0xFFDFC994),
+        ),
+        abandoned = ReadingLogSplitPillColors(
+            leadingFill = scheme.surfaceContainerHigh,
+            leadingInk = Color(0xFF5A4B3B),
+            trailingFill = Color(0xFFF5EDE2),
+            trailingInk = scheme.onSurfaceVariant,
+            border = scheme.outlineVariant,
+        ),
+        verdict5 = ReadingLogBadgeColors(
+            fill = Color(0xFFF5E5B8),
+            ink = Color(0xFF6C4B09),
+            border = Color(0xFFDEC891),
+        ),
+        verdict4 = ReadingLogBadgeColors(
+            fill = Color(0xFFDFECE0),
+            ink = Color(0xFF26563D),
+            border = Color(0xFFC0D6C4),
+        ),
+        verdict3 = ReadingLogBadgeColors(
+            fill = Color(0xFFEEE5D8),
+            ink = Color(0xFF554739),
+            border = Color(0xFFD3C3AF),
+        ),
+        verdict2 = ReadingLogBadgeColors(
+            fill = Color(0xFFF2EAE0),
+            ink = Color(0xFF645443),
+            border = Color(0xFFD9CBB9),
+        ),
+        verdict1 = ReadingLogBadgeColors(
+            fill = Color(0xFFFBE2DC),
+            ink = Color(0xFF882F26),
+            border = Color(0xFFE8C0B7),
+        ),
+    )
+}
+
+private val MidnightReadingLogColors = ReadingLogColors(
+    filterTrack = Color(0xFF101310),
+    filterBorder = Color(0xFF242C25),
+    cardBorder = Color(0xFF1E241F),
+    noteContainer = Color(0xFF171C18),
+    noteBorder = Color(0xFF242C25),
+    inProgress = ReadingLogSplitPillColors(
+        leadingFill = Color(0xFF1F3627),
+        leadingInk = Color(0xFF7BD69B),
+        trailingFill = Color(0xFF1A1F1A),
+        trailingInk = Color(0xFFE8EDE7),
+        border = Color(0xFF2E4D39),
+    ),
+    finished = ReadingLogSplitPillColors(
+        leadingFill = DarkCompletionFill,
+        leadingInk = DarkCompletionInk,
+        trailingFill = Color(0xFF1A1F1A),
+        trailingInk = Color(0xFFE8EDE7),
+        border = Color(0xFF524423),
+    ),
+    abandoned = ReadingLogSplitPillColors(
+        leadingFill = Color(0xFF212822),
+        leadingInk = Color(0xFFA2AEA1),
+        trailingFill = Color(0xFF171C18),
+        trailingInk = Color(0xFFA2AEA1),
+        border = Color(0xFF313B32),
+    ),
+    verdict5 = ReadingLogBadgeColors(
+        fill = Color(0xFF2D2614),
+        ink = Color(0xFFE8C568),
+        border = Color(0xFF524423),
+    ),
+    verdict4 = ReadingLogBadgeColors(
+        fill = Color(0xFF192D21),
+        ink = Color(0xFF7BD69B),
+        border = Color(0xFF2E523C),
+    ),
+    verdict3 = ReadingLogBadgeColors(
+        fill = Color(0xFF1E251F),
+        ink = Color(0xFFB3C0B4),
+        border = Color(0xFF343F36),
+    ),
+    verdict2 = ReadingLogBadgeColors(
+        fill = Color(0xFF1A1F1B),
+        ink = Color(0xFF9AA699),
+        border = Color(0xFF2E3730),
+    ),
+    verdict1 = ReadingLogBadgeColors(
+        fill = Color(0xFF2F191A),
+        ink = Color(0xFFF89494),
+        border = Color(0xFF542B2D),
+    ),
+)
+
 // Lazy because the shared Material palette is declared below these extra roles.
 private val LightExtraColors by lazy {
     val scheme = LightColorScheme
     FrogExtraColors(
         headerTop = Color(0xFFE5F1EB),
         headerBottom = scheme.surface,
-        glass = scheme.surfaceContainer,
+        glass = scheme.surfaceContainerLowest.copy(alpha = 0.82f),
         chip = scheme.surfaceContainerHigh,
         pill = scheme.surfaceContainerLowest.copy(alpha = 0.96f),
         pill60 = scheme.surfaceContainerLowest.copy(alpha = 0.78f),
         lift = scheme.surface.copy(alpha = 0.82f),
-        nav = scheme.surfaceContainerLowest,
-        dockAccent = scheme.primaryContainer,
-        onDockAccent = scheme.onPrimaryContainer,
+        dock = scheme.dockColors(),
         folder = scheme.primary.copy(alpha = 0.08f),
         completionFill = LightCompletionFill,
         completionInk = LightCompletionInk,
@@ -265,6 +724,15 @@ private val LightExtraColors by lazy {
             actionIconBackground = scheme.surfaceContainer,
             actionSecondary = scheme.onSurfaceVariant,
         ),
+        profileSearch = LightProfileSearchColors,
+        readingLog = LightReadingLogColors,
+        storageSegments = StorageSegmentColors(
+            books = scheme.primary,
+            covers = Color(0xFFB07219),
+            fonts = Color(0xFF2A699B),
+            cache = scheme.outline,
+            data = Color(0xFF6E4E96),
+        ),
     )
 }
 
@@ -273,14 +741,12 @@ private val BeigeExtraColors by lazy {
     FrogExtraColors(
         headerTop = Color(0xFFF0E3D0),
         headerBottom = scheme.surface,
-        glass = scheme.surfaceContainer,
+        glass = scheme.surfaceContainerLowest.copy(alpha = 0.90f),
         chip = scheme.surfaceContainerHigh,
         pill = scheme.surfaceContainerLowest.copy(alpha = 0.96f),
         pill60 = scheme.surfaceContainerLowest.copy(alpha = 0.78f),
         lift = scheme.surface.copy(alpha = 0.82f),
-        nav = scheme.surfaceContainerLowest,
-        dockAccent = scheme.primary,
-        onDockAccent = scheme.onPrimary,
+        dock = scheme.dockColors(),
         folder = scheme.primary.copy(alpha = 0.09f),
         completionFill = LightCompletionFill,
         completionInk = LightCompletionInk,
@@ -303,43 +769,63 @@ private val BeigeExtraColors by lazy {
             actionIconBackground = scheme.surfaceContainer,
             actionSecondary = scheme.onSurfaceVariant,
         ),
-    )
-}
-
-private val MidnightExtraColors by lazy {
-    val scheme = MidnightColorScheme
-    FrogExtraColors(
-        headerTop = Color(0xFF131A14),
-        headerBottom = Color(0xFF000000),
-        glass = Color.White.copy(alpha = 0.08f),
-        chip = Color(0xFF191D19),
-        pill = Color(0xFF191D19).copy(alpha = 0.94f),
-        pill60 = Color(0xFF191D19).copy(alpha = 0.60f),
-        lift = Color(0xFF1E241E).copy(alpha = 0.84f),
-        nav = Color(0xFF101410),
-        dockAccent = scheme.primaryContainer,
-        onDockAccent = scheme.onPrimaryContainer,
-        folder = Color(0xFF7BD69B).copy(alpha = 0.14f),
-        completionFill = DarkCompletionFill,
-        completionInk = DarkCompletionInk,
-        ink = Color(0xFFE8EDE7),
-        ink2 = Color(0xFFB9C2B8),
-        profileTop = Color(0xFF10171D),
-        profileBottom = Color(0xFF070B0E),
-        onProfile = Color(0xFFF0F3F3),
-        profileLandscape = ProfileLandscapeColors(
-            style = ProfileLandscapeStyle.NIGHT,
-            distant = Color(0xFF293037),
-            middle = Color(0xFF1D242A),
-            foreground = Color(0xFF0B1015),
-            detail = Color(0xFF444A4D),
-            celestial = Color(0xFFE5CCA2),
-            action = Color(0xFF24282B).copy(alpha = 0.92f),
-            onAction = Color(0xFFF0F3F3),
-            actionBorder = Color(0xFF62686C).copy(alpha = 0.36f),
+        profileSearch = BeigeProfileSearchColors,
+        readingLog = BeigeReadingLogColors,
+        storageSegments = StorageSegmentColors(
+            books = scheme.primary,
+            covers = Color(0xFF9E534D),
+            fonts = Color(0xFF356A57),
+            cache = scheme.outline,
+            data = Color(0xFF375F7D),
         ),
     )
 }
+
+private val MidnightExtraColors = FrogExtraColors(
+    headerTop = Color(0xFF131A14),
+    headerBottom = Color(0xFF000000),
+    glass = Color.White.copy(alpha = 0.08f),
+    chip = Color(0xFF191D19),
+    pill = Color(0xFF191D19).copy(alpha = 0.94f),
+    pill60 = Color(0xFF191D19).copy(alpha = 0.60f),
+    lift = Color(0xFF1E241E).copy(alpha = 0.84f),
+    dock = FrogDockColors(
+        container = Color(0xFF161A17),
+        content = Color(0xFF909B94),
+        selection = MidnightDockAccent,
+        onSelection = MidnightDockInk,
+        action = MidnightDockAccent,
+        onAction = MidnightDockInk,
+    ),
+    folder = Color(0xFF7BD69B).copy(alpha = 0.14f),
+    completionFill = DarkCompletionFill,
+    completionInk = DarkCompletionInk,
+    ink = Color(0xFFE8EDE7),
+    ink2 = Color(0xFFB9C2B8),
+    profileTop = Color(0xFF10171D),
+    profileBottom = Color(0xFF070B0E),
+    onProfile = Color(0xFFF0F3F3),
+    profileLandscape = ProfileLandscapeColors(
+        style = ProfileLandscapeStyle.NIGHT,
+        distant = Color(0xFF293037),
+        middle = Color(0xFF1D242A),
+        foreground = Color(0xFF0B1015),
+        detail = Color(0xFF444A4D),
+        celestial = Color(0xFFE5CCA2),
+        action = Color(0xFF24282B).copy(alpha = 0.92f),
+        onAction = Color(0xFFF0F3F3),
+        actionBorder = Color(0xFF62686C).copy(alpha = 0.36f),
+    ),
+    profileSearch = MidnightProfileSearchColors,
+    readingLog = MidnightReadingLogColors,
+    storageSegments = StorageSegmentColors(
+        books = Color(0xFF7BD69B),
+        covers = Color(0xFFE0B86B),
+        fonts = Color(0xFF7BB4E3),
+        cache = Color(0xFF8D998C),
+        data = Color(0xFFC5A8EB),
+    ),
+)
 
 val LocalFrogColors = staticCompositionLocalOf { LightExtraColors }
 
@@ -383,9 +869,7 @@ internal fun dynamicFrogColors(scheme: ColorScheme, dark: Boolean): FrogExtraCol
         pill = raisedSurface.copy(alpha = 0.94f),
         pill60 = raisedSurface.copy(alpha = 0.62f),
         lift = scheme.surfaceContainerHigh.copy(alpha = 0.84f),
-        nav = if (dark) scheme.surfaceContainerHigh else scheme.surfaceContainerLowest,
-        dockAccent = scheme.primaryContainer,
-        onDockAccent = scheme.onPrimaryContainer,
+        dock = scheme.dockColors(dark),
         folder = scheme.primary.copy(alpha = if (dark) 0.20f else 0.08f),
         completionFill = if (dark) DarkCompletionFill else LightCompletionFill,
         completionInk = if (dark) DarkCompletionInk else LightCompletionInk,
@@ -407,6 +891,55 @@ internal fun dynamicFrogColors(scheme: ColorScheme, dark: Boolean): FrogExtraCol
             actionIcon = if (dark) scheme.onSurface else scheme.primary,
             actionIconBackground = if (dark) scheme.onSurface.copy(alpha = .12f) else scheme.surfaceContainer,
             actionSecondary = if (dark) scheme.onSurface else scheme.onSurfaceVariant,
+        ),
+        profileSearch = run {
+            val base = if (dark) MidnightProfileSearchColors else LightProfileSearchColors
+            base.copy(
+                searchBarContainer = if (dark) scheme.surfaceContainerHigh else scheme.surfaceContainerLowest,
+                searchBarBorder = scheme.outlineVariant,
+                categoryOrderContainer = if (dark) scheme.surfaceContainerLow else scheme.surfaceContainerLowest,
+                categoryOrderBorder = scheme.outlineVariant,
+                dragHandleContainer = scheme.surfaceContainerHigh,
+            )
+        },
+        readingLog = run {
+            val base = if (dark) MidnightReadingLogColors else LightReadingLogColors
+            base.copy(
+                filterTrack = scheme.surfaceContainer,
+                filterBorder = scheme.outlineVariant,
+                cardBorder = scheme.outlineVariant.copy(alpha = 0.45f),
+                noteContainer = scheme.surfaceContainer,
+                noteBorder = scheme.outlineVariant,
+                inProgress = ReadingLogSplitPillColors(
+                    leadingFill = scheme.primaryContainer,
+                    leadingInk = scheme.onPrimaryContainer,
+                    trailingFill = scheme.surfaceContainer,
+                    trailingInk = scheme.onSurface,
+                    border = scheme.outlineVariant,
+                ),
+                finished = base.finished.copy(
+                    trailingFill = scheme.surfaceContainer,
+                    trailingInk = scheme.onSurface,
+                ),
+                abandoned = ReadingLogSplitPillColors(
+                    leadingFill = scheme.surfaceContainerHigh,
+                    leadingInk = scheme.onSurfaceVariant,
+                    trailingFill = scheme.surfaceContainer,
+                    trailingInk = scheme.onSurfaceVariant,
+                    border = scheme.outlineVariant,
+                ),
+            )
+        },
+        storageSegments = StorageSegmentColors(
+            books = scheme.primary,
+            covers = scheme.tertiary,
+            fonts = scheme.secondary,
+            cache = scheme.onSurfaceVariant,
+            data = if (dark) {
+                lerp(scheme.primary, scheme.tertiary, 0.5f)
+            } else {
+                scheme.onPrimaryContainer
+            },
         ),
     )
 }
