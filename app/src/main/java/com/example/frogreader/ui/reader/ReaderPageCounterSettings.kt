@@ -261,7 +261,7 @@ private fun PageCounterStyleCard(
         label = "Counter style fill",
     )
     val border by animateColorAsState(
-        if (selected) colors.accent else colors.track,
+        if (selected) colors.accent else colors.accent.copy(alpha = 0f),
         label = "Counter style border",
     )
     val cardModifier = modifier.clip(shape)

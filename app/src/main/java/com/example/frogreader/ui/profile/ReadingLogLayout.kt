@@ -2,7 +2,6 @@ package com.example.frogreader.ui.profile
 
 import com.example.frogreader.ui.components.cardSurface
 import com.example.frogreader.ui.components.FrogTextFieldShape
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -131,7 +130,6 @@ internal fun ReadingLogDetailControl(
             shape = FrogTextFieldShape,
             color = logColors.noteContainer,
             contentColor = colors.onSurface,
-            border = BorderStroke(1.dp, logColors.noteBorder),
             tonalElevation = 0.dp,
             content = content,
         )
@@ -141,7 +139,6 @@ internal fun ReadingLogDetailControl(
             shape = FrogTextFieldShape,
             color = logColors.noteContainer,
             contentColor = colors.onSurface,
-            border = BorderStroke(1.dp, logColors.noteBorder),
             tonalElevation = 0.dp,
             content = content,
         )

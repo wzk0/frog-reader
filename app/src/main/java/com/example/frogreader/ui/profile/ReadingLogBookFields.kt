@@ -3,7 +3,7 @@ package com.example.frogreader.ui.profile
 import com.example.frogreader.ui.components.FlatDropdownMenu
 import com.example.frogreader.ui.components.FlatMenuItem
 import com.example.frogreader.ui.components.FrogTextFieldShape
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -53,19 +53,19 @@ internal fun ReadingLogBookFields(
     val authorFocus = remember { FocusRequester() }
     var coverMenu by remember { mutableStateOf(false) }
     val coverAction = stringResource(if (cover == null) R.string.metadata_add_cover else R.string.edit_change_cover)
-    val fieldColors = OutlinedTextFieldDefaults.colors(
+    val fieldColors = TextFieldDefaults.colors(
         focusedContainerColor = logColors.noteContainer,
         unfocusedContainerColor = logColors.noteContainer,
         disabledContainerColor = logColors.noteContainer,
         errorContainerColor = logColors.noteContainer,
-        focusedBorderColor = colors.primary,
-        unfocusedBorderColor = logColors.noteBorder,
-        disabledBorderColor = logColors.noteBorder,
-        errorBorderColor = colors.error,
+        focusedIndicatorColor = colors.primary,
+        unfocusedIndicatorColor = Color.Transparent,
+        disabledIndicatorColor = Color.Transparent,
+        errorIndicatorColor = colors.error,
     )
 
     val fields: @Composable ColumnScope.() -> Unit = {
-        OutlinedTextField(
+        TextField(
             value = title,
             onValueChange = onTitleChange,
             modifier = Modifier.fillMaxWidth(),
@@ -83,7 +83,7 @@ internal fun ReadingLogBookFields(
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Next),
             keyboardActions = KeyboardActions(onNext = { authorFocus.requestFocus() }),
         )
-        OutlinedTextField(
+        TextField(
             value = author,
             onValueChange = onAuthorChange,
             modifier = Modifier
@@ -110,7 +110,6 @@ internal fun ReadingLogBookFields(
                 shape = RoundedCornerShape(12.dp),
                 color = logColors.noteContainer,
                 contentColor = colors.onSurfaceVariant,
-                border = BorderStroke(1.dp, logColors.noteBorder),
                 tonalElevation = 0.dp,
             ) {
                 Box {

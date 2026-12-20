@@ -2,6 +2,7 @@
 
 package com.example.frogreader.ui.reader.pdf
 
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -120,15 +121,18 @@ internal fun PdfNoteEditorContent(
             style = MaterialTheme.typography.titleLarge)
         Text(draft.text, color = colors.onChromeVariant, style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.heightIn(max = 140.dp).verticalScroll(rememberScrollState()))
-        OutlinedTextField(
+        TextField(
             value = note, onValueChange = { onNoteChange(it.take(20_000)) },
             modifier = Modifier.fillMaxWidth().then(
                 if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier),
             enabled = !saving, minLines = 3, maxLines = 8,
             label = { Text(stringResource(R.string.reader_note_title)) },
-            colors = OutlinedTextFieldDefaults.colors(
+            colors = TextFieldDefaults.colors(
+                focusedContainerColor = colors.control,
+                unfocusedContainerColor = colors.control,
+                unfocusedIndicatorColor = Color.Transparent,
                 focusedTextColor = colors.onChrome, unfocusedTextColor = colors.onChrome,
-                cursorColor = colors.accent, focusedBorderColor = colors.accent,
+                cursorColor = colors.accent, focusedIndicatorColor = colors.accent,
                 focusedLabelColor = colors.accent, unfocusedLabelColor = colors.onChromeVariant,
             ),
         )
@@ -161,7 +165,7 @@ internal fun PdfNoteViewerContent(quote: Quote, colors: ReaderColors, onEdit: ()
             }
         }
         SelectionContainer { Text(quote.text, color = colors.onChromeVariant, style = MaterialTheme.typography.bodyMedium) }
-        HorizontalDivider(color = colors.onChromeVariant.copy(alpha = 0.2f))
+        Spacer(Modifier.height(8.dp))
         SelectionContainer { Text(quote.note.orEmpty(), style = MaterialTheme.typography.bodyLarge) }
     }
 }

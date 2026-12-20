@@ -6,7 +6,6 @@ import com.example.frogreader.ui.components.cardSurface
 import com.example.frogreader.ui.components.connectedCardShape
 import com.example.frogreader.ui.components.ConnectedCardGap
 import androidx.compose.foundation.background
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -224,7 +223,6 @@ internal fun CustomFontDialogSurface(modifier: Modifier = Modifier, content: @Co
         contentColor = scheme.onSurface,
         shape = RoundedCornerShape(28.dp),
         tonalElevation = 0.dp,
-        border = BorderStroke(1.dp, scheme.outlineVariant),
         modifier = modifier,
         content = content,
     )

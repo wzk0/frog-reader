@@ -293,10 +293,7 @@ internal fun ReadingLogSortOptions(sort: ReadingLogSort, canReorder: Boolean, se
             else -> null
         }
         hintRes?.let {
-            HorizontalDivider(
-                modifier = Modifier.padding(top = 8.dp, bottom = 8.dp, start = 6.dp, end = 6.dp),
-                color = colors.outlineVariant.copy(alpha = 0.7f),
-            )
+            Spacer(Modifier.height(8.dp))
             Text(
                 text = stringResource(it),
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),

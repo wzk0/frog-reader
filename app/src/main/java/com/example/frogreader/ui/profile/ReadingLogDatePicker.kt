@@ -2,7 +2,6 @@ package com.example.frogreader.ui.profile
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -172,7 +171,6 @@ internal fun ReadingLogDatePickerContent(
                     shape = CircleShape,
                     color = if (hasSelection) colors.primaryContainer else logColors.noteContainer,
                     contentColor = if (hasSelection) colors.onPrimaryContainer else colors.onSurfaceVariant,
-                    border = if (hasSelection) null else BorderStroke(1.dp, logColors.noteBorder),
                     tonalElevation = 0.dp,
                 ) {
                     Text(
@@ -340,10 +338,7 @@ internal fun ReadingLogDatePickerContent(
                 )
             }
 
-            HorizontalDivider(
-                modifier = Modifier.padding(top = 12.dp),
-                color = logColors.cardBorder,
-            )
+            Spacer(Modifier.height(12.dp))
 
             Row(
                 modifier = Modifier
@@ -409,7 +404,6 @@ private fun QuickDateJumpChip(
         shape = CircleShape,
         color = if (selected) colors.primaryContainer else logColors.noteContainer,
         contentColor = if (selected) colors.onPrimaryContainer else colors.onSurface,
-        border = BorderStroke(1.dp, if (selected) colors.primary else logColors.noteBorder),
         tonalElevation = 0.dp,
     ) {
         Text(
@@ -448,7 +442,6 @@ private fun MonthYearHeader(
             shape = CircleShape,
             color = logColors.noteContainer,
             contentColor = if (year > 1900) colors.onSurface else colors.onSurface.copy(alpha = 0.34f),
-            border = BorderStroke(1.dp, logColors.noteBorder),
             tonalElevation = 0.dp,
         ) {
             Box(contentAlignment = Alignment.Center) {
@@ -460,7 +453,6 @@ private fun MonthYearHeader(
             shape = CircleShape,
             color = if (pickingYear) colors.primaryContainer else logColors.noteContainer,
             contentColor = if (pickingYear) colors.onPrimaryContainer else colors.onSurface,
-            border = BorderStroke(1.dp, if (pickingYear) colors.primary else logColors.noteBorder),
             tonalElevation = 0.dp,
         ) {
             Row(
@@ -489,7 +481,6 @@ private fun MonthYearHeader(
             shape = CircleShape,
             color = logColors.noteContainer,
             contentColor = if (year < currentYear) colors.onSurface else colors.onSurface.copy(alpha = 0.34f),
-            border = BorderStroke(1.dp, logColors.noteBorder),
             tonalElevation = 0.dp,
         ) {
             Box(contentAlignment = Alignment.Center) {

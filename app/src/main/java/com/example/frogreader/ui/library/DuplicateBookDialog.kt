@@ -1,6 +1,7 @@
 package com.example.frogreader.ui.library
 
 import com.example.frogreader.ui.theme.floatingSurface
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,7 +29,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -300,10 +300,7 @@ private fun ComparisonStrip(
                 progressPercent = conflict.existing.readPercent(),
                 modifier = Modifier.weight(1f),
             )
-            VerticalDivider(
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-                modifier = Modifier.fillMaxHeight(),
-            )
+            Spacer(Modifier.width(12.dp))
             ComparisonColumn(
                 label = stringResource(R.string.dup_column_incoming),
                 labelColor = MaterialTheme.colorScheme.onSurfaceVariant,

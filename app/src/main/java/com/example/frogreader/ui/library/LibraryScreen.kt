@@ -80,7 +80,7 @@ import androidx.compose.material.icons.rounded.ViewAgenda
 import com.example.frogreader.ui.components.FlatDropdownMenu as DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -2477,7 +2477,7 @@ private fun NoSearchResults(modifier: Modifier = Modifier, onSearchOpds: (() -> 
         )
         if (onSearchOpds != null) {
             Spacer(Modifier.height(14.dp))
-            OutlinedButton(onClick = onSearchOpds) {
+            FilledTonalButton(onClick = onSearchOpds) {
                 Text(stringResource(R.string.opds_search_from_library))
             }
         }

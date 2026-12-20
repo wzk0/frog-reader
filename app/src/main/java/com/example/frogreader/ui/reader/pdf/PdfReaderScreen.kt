@@ -8,6 +8,7 @@ import android.content.ClipData
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
+import com.example.frogreader.ui.components.frogTextFieldColors
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.background
@@ -1181,7 +1182,7 @@ private fun PdfPasswordPrompt(textAvailable: Boolean, onBack: () -> Unit, onUnlo
         Text(stringResource(R.string.pdf_password_title), style = MaterialTheme.typography.titleLarge)
         Text(stringResource(if (textAvailable) R.string.pdf_password_message else R.string.pdf_password_unsupported), Modifier.padding(vertical = 12.dp))
         if (textAvailable) {
-            OutlinedTextField(password, { password = it }, singleLine = true,
+            TextField(password, { password = it }, colors = frogTextFieldColors(), singleLine = true,
                 label = { Text(stringResource(R.string.pdf_password_label)) },
                 visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
             TextButton(onClick = { val submitted = password; password = ""; onUnlock(submitted) }) { Text(stringResource(R.string.pdf_unlock)) }

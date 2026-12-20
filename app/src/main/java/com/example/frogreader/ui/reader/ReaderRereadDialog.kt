@@ -13,7 +13,6 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -269,7 +268,6 @@ private fun RereadOption(
         shape = RoundedCornerShape(22.dp),
         color = if (primary) colors.primary else colors.surfaceContainerLow,
         contentColor = foreground,
-        border = if (primary) null else BorderStroke(1.dp, colors.outlineVariant),
     ) {
         Row(Modifier.heightIn(min = 96.dp).padding(16.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)) {

@@ -5,6 +5,7 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.graphics.Color
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
@@ -17,7 +18,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -57,13 +57,12 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -667,7 +666,6 @@ private fun StickyUpdateBottomBar(
         tonalElevation = 0.dp,
     ) {
         Column(Modifier.fillMaxWidth()) {
-            HorizontalDivider(color = colors.outlineVariant)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -709,7 +707,7 @@ private fun StickyUpdateBottomBar(
                 }
                 if (newerOffer != null) {
                     val newerSize = formatUpdateBytes(newerOffer.size)
-                    OutlinedButton(
+                    FilledTonalButton(
                         onClick = { onDownload(newerOffer) },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -794,7 +792,6 @@ private fun DebugUpdateLabCard(
                     .padding(start = 20.dp, end = 20.dp, bottom = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                HorizontalDivider(color = colors.outlineVariant)
 
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
@@ -845,7 +842,7 @@ private fun DebugUpdateLabCard(
                         Spacer(Modifier.size(8.dp))
                         Text(stringResource(R.string.updates_debug_pick_apk))
                     }
-                    OutlinedButton(
+                    FilledTonalButton(
                         onClick = debugControls::scanLocalDirectory,
                         modifier = Modifier.heightIn(min = 44.dp),
                     ) {
@@ -872,6 +869,7 @@ private fun DebugUpdateLabCard(
                         )
                         speedOptions.forEach { (speed, label) ->
                             FilterChip(
+                                border = null,
                                 selected = abs(state.debugSimulatedSpeedMbps - speed) < 0.1f,
                                 onClick = { debugControls.setSimulatedSpeedMbps(speed) },
                                 label = { Text(label) },
@@ -899,6 +897,7 @@ private fun DebugUpdateLabCard(
                         )
                         statuses.forEach { (status, label) ->
                             FilterChip(
+                                border = null,
                                 selected = state.check == status,
                                 onClick = { debugControls.simulateCheckStatus(status) },
                                 label = { Text(label) },
@@ -919,6 +918,7 @@ private fun DebugUpdateLabCard(
                     ) {
                         UpdateFailure.entries.forEach { failure ->
                             AssistChip(
+                                border = null,
                                 onClick = { debugControls.simulateFailure(failure) },
                                 label = { Text(failure.name.lowercase().replaceFirstChar { it.uppercase() }) },
                             )
@@ -926,10 +926,9 @@ private fun DebugUpdateLabCard(
                     }
                 }
 
-                OutlinedButton(
+                FilledTonalButton(
                     onClick = debugControls::resetAllState,
-                    border = BorderStroke(1.dp, colors.error),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.error),
+                    colors = ButtonDefaults.filledTonalButtonColors(containerColor = colors.errorContainer, contentColor = colors.onErrorContainer),
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 44.dp),

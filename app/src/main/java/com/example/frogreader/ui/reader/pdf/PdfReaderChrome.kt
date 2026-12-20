@@ -448,7 +448,6 @@ internal fun PdfBottomBar(
                                         .then(if (expandOnSwipe) Modifier.nestedScroll(panelNestedScroll) else Modifier),
                                 ) { panelContent(panel, toolbarColors.panelColors) }
                             }
-                            HorizontalDivider(thickness = 0.5.dp, color = toolbarColors.edge)
                         }
                     }
                     AnimatedContent(

@@ -12,7 +12,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -184,7 +183,6 @@ internal fun ReaderUpdateLayout(
                 color = colors.chrome,
                 contentColor = colors.onChrome,
                 tonalElevation = 0.dp,
-                border = BorderStroke(1.dp, colors.onChromeVariant.copy(alpha = 0.14f)),
                 modifier = Modifier
                     .widthIn(max = 460.dp)
                     .onSizeChanged { pillHeightPx = it.height }

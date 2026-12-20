@@ -1,6 +1,7 @@
 package com.example.frogreader.ui.library
 
 import android.net.Uri
+import androidx.compose.ui.graphics.Color
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
@@ -8,10 +9,8 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -76,7 +75,6 @@ internal fun BookMetadataEditorView(
     scrollState: ScrollState,
 ) {
     val colors = MaterialTheme.colorScheme
-    val logColors = LocalFrogColors.current.readingLog
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
 
@@ -198,7 +196,6 @@ internal fun BookMetadataEditorView(
                 }
             }
 
-            HorizontalDivider(color = logColors.cardBorder)
 
             if (editor.loading && editor.draft == null) {
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -222,7 +219,7 @@ internal fun BookMetadataEditorView(
                         if (editor.error != null) {
                             MetadataErrorCard(editor.errorAction, onShowErrorDetails)
                             if (editor.draft == null) {
-                                OutlinedButton(onClick = actions.retry) {
+                                FilledTonalButton(onClick = actions.retry) {
                                     Text(stringResource(R.string.metadata_retry))
                                 }
                             }
@@ -288,7 +285,6 @@ internal fun BookMetadataEditorView(
             }
 
             // Sticky bottom Save Bar
-            HorizontalDivider(color = logColors.cardBorder)
             Surface(color = colors.surface, tonalElevation = 0.dp) {
                 Column(
                     modifier = Modifier
@@ -367,7 +363,6 @@ private fun SaveScopeBanner(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
         color = logColors.noteContainer,
-        border = BorderStroke(1.dp, logColors.noteBorder),
         tonalElevation = 0.dp,
     ) {
         Row(
@@ -439,7 +434,6 @@ private fun CoverAndIdentityEditorCard(
                         .width(82.dp)
                         .aspectRatio(2f / 3f)
                         .clip(RoundedCornerShape(12.dp))
-                        .border(1.dp, logColors.noteBorder, RoundedCornerShape(12.dp))
                         .background(logColors.noteContainer)
                         .then(
                             if (canEditCover) Modifier.clickable(role = Role.Button, onClick = onPickCover)
@@ -475,7 +469,6 @@ private fun CoverAndIdentityEditorCard(
                         shape = CircleShape,
                         color = if (editor.removeCover) colors.errorContainer else logColors.inProgress.leadingFill,
                         contentColor = if (editor.removeCover) colors.onErrorContainer else logColors.inProgress.leadingInk,
-                        border = if (editor.removeCover) null else BorderStroke(1.dp, logColors.inProgress.border),
                         tonalElevation = 0.dp,
                     ) {
                         Text(
@@ -562,7 +555,6 @@ private fun CoverAndIdentityEditorCard(
                 }
             }
 
-            HorizontalDivider(color = logColors.noteBorder)
         }
 
         // Title field
@@ -657,7 +649,6 @@ private fun CoverAndIdentityEditorCard(
                         shape = CircleShape,
                         color = logColors.noteContainer,
                         contentColor = colors.primary,
-                        border = BorderStroke(1.dp, logColors.noteBorder),
                         tonalElevation = 0.dp,
                     ) {
                         Row(
@@ -688,7 +679,6 @@ private fun AboutEditorCard(
     onChange: (EditableBookMetadata) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val logColors = LocalFrogColors.current.readingLog
 
     ReadingLogSection {
         Text(
@@ -727,7 +717,6 @@ private fun AboutEditorCard(
             )
         }
 
-        HorizontalDivider(color = logColors.noteBorder)
 
         EditorTagField(
             label = stringResource(R.string.details_genres),
@@ -751,7 +740,6 @@ private fun EditionEditorCard(
     onChange: (EditableBookMetadata) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val logColors = LocalFrogColors.current.readingLog
 
     val seriesNumberError = draft.seriesNumber.isNotBlank() &&
         (draft.series.isBlank() || draft.seriesNumber.toFloatOrNull()?.let { it.isFinite() && it >= 0 } != true)
@@ -846,7 +834,6 @@ private fun EditionEditorCard(
             },
         )
 
-        HorizontalDivider(color = logColors.noteBorder)
 
         // Expandable publication details (Language, ISBN, Translators)
         Row(
@@ -950,7 +937,6 @@ private fun PersonalReviewEditorCard(
     onChange: (Int?, String) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val logColors = LocalFrogColors.current.readingLog
 
     ReadingLogSection {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -974,7 +960,6 @@ private fun PersonalReviewEditorCard(
             compact = true,
         )
 
-        HorizontalDivider(color = logColors.noteBorder)
 
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(
@@ -1054,7 +1039,6 @@ private fun EditorTagField(
                         shape = RoundedCornerShape(10.dp),
                         color = colors.secondaryContainer,
                         contentColor = colors.onSecondaryContainer,
-                        border = BorderStroke(1.dp, logColors.noteBorder),
                         tonalElevation = 0.dp,
                     ) {
                         Row(
@@ -1090,7 +1074,7 @@ private fun EditorTagField(
         }
 
         val fieldColors = editorFieldColors(colors, logColors)
-        OutlinedTextField(
+        TextField(
             value = pendingInput,
             onValueChange = { typed ->
                 if (typed.contains(',') || typed.contains('\n')) {
@@ -1166,7 +1150,7 @@ private fun EditorOutlinedField(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        OutlinedTextField(
+        TextField(
             value = value,
             onValueChange = onValueChange,
             modifier = Modifier.fillMaxWidth(),
@@ -1198,15 +1182,15 @@ private fun EditorOutlinedField(
 private fun editorFieldColors(
     colors: ColorScheme,
     logColors: com.example.frogreader.ui.theme.ReadingLogColors,
-) = OutlinedTextFieldDefaults.colors(
+) = TextFieldDefaults.colors(
     focusedContainerColor = logColors.noteContainer,
     unfocusedContainerColor = logColors.noteContainer,
     disabledContainerColor = logColors.noteContainer,
     errorContainerColor = logColors.noteContainer,
-    focusedBorderColor = colors.primary,
-    unfocusedBorderColor = logColors.noteBorder,
-    disabledBorderColor = logColors.noteBorder,
-    errorBorderColor = colors.error,
+    focusedIndicatorColor = colors.primary,
+    unfocusedIndicatorColor = Color.Transparent,
+    disabledIndicatorColor = Color.Transparent,
+    errorIndicatorColor = colors.error,
 )
 
 @Composable

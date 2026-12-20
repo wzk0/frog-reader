@@ -2,6 +2,7 @@ package com.example.frogreader.ui.settings
 
 import com.example.frogreader.ui.components.FrogTextFieldShape
 import android.net.Uri
+import com.example.frogreader.ui.components.frogTextFieldColors
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -364,7 +365,8 @@ internal fun OpdsCatalogLabel(catalog: OpdsCatalog, checking: Boolean, modifier:
 internal fun OpdsAddressField(value: String, enabled: Boolean, onChange: (String) -> Unit) {
     val context = LocalContext.current
     val clipboard = remember(context) { context.getSystemService(ClipboardManager::class.java) }
-    OutlinedTextField(
+    TextField(
+        colors = frogTextFieldColors(),
         value = value,
         onValueChange = onChange,
         modifier = Modifier.fillMaxWidth(),
@@ -810,12 +812,12 @@ private fun androidx.compose.foundation.lazy.LazyListScope.opdsFeedItems(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
                 ) {
-                    if (previous != null) OutlinedButton(enabled = !paging, onClick = { onPrevious(previous, catalog) }) {
+                    if (previous != null) FilledTonalButton(enabled = !paging, onClick = { onPrevious(previous, catalog) }) {
                         Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
                         Text(stringResource(R.string.opds_previous))
                     }
-                    if (next != null) OutlinedButton(enabled = !paging, onClick = { onNext(feed, next, catalog) }) {
+                    if (next != null) FilledTonalButton(enabled = !paging, onClick = { onNext(feed, next, catalog) }) {
                         Text(stringResource(R.string.opds_next))
                         Spacer(Modifier.width(4.dp))
                         Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, Modifier.size(18.dp))
@@ -851,7 +853,8 @@ internal fun OpdsSearchInput(
             onSearch()
         }
     }
-    OutlinedTextField(
+    TextField(
+        colors = frogTextFieldColors(),
         value = query,
         onValueChange = onQueryChange,
         modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),

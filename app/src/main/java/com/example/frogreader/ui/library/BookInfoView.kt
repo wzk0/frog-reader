@@ -12,10 +12,8 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -99,8 +97,6 @@ internal fun LibraryBookInfoView(
     scrollState: ScrollState,
 ) {
     val colors = MaterialTheme.colorScheme
-    val frog = LocalFrogColors.current
-    val logColors = frog.readingLog
     val isDark = colors.surface.luminance() < 0.5f
 
     val accent by produceState<Color?>(initialValue = null, state.cover?.path, book.coverFileName) {
@@ -371,7 +367,6 @@ private fun BookInfoHero(
                 .width(if (largeText) 116.dp else 138.dp)
                 .aspectRatio(2f / 3f)
                 .clip(RoundedCornerShape(14.dp))
-                .border(1.dp, logColors.cardBorder, RoundedCornerShape(14.dp))
                 .background(colors.surfaceContainerHighest),
         ) {
             BookCover(
@@ -391,7 +386,6 @@ private fun BookInfoHero(
                 shape = CircleShape,
                 color = logColors.noteContainer,
                 contentColor = colors.onSurface,
-                border = BorderStroke(1.dp, logColors.noteBorder),
                 tonalElevation = 0.dp,
             ) {
                 Row(
@@ -487,7 +481,6 @@ private fun HeroActionRow(
     onShare: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val logColors = LocalFrogColors.current.readingLog
     val largeText = LocalDensity.current.fontScale > 1.25f
 
     val readLabel = when {
@@ -562,7 +555,6 @@ private fun HeroActionRow(
                             shape = RoundedCornerShape(16.dp),
                             color = colors.surfaceContainerLowest,
                             contentColor = colors.onSurface,
-                            border = BorderStroke(1.dp, logColors.cardBorder),
                             tonalElevation = 0.dp,
                         ) {
                             Box(contentAlignment = Alignment.Center) {
@@ -578,7 +570,6 @@ private fun HeroActionRow(
                             shape = RoundedCornerShape(16.dp),
                             color = colors.surfaceContainerLowest,
                             contentColor = colors.onSurface,
-                            border = BorderStroke(1.dp, logColors.cardBorder),
                             tonalElevation = 0.dp,
                         ) {
                             Box(contentAlignment = Alignment.Center) {
@@ -631,7 +622,6 @@ private fun SecondaryActionPill(
     prominent: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
-    val logColors = LocalFrogColors.current.readingLog
     Surface(
         onClick = onClick,
         enabled = !loading,
@@ -639,7 +629,6 @@ private fun SecondaryActionPill(
         shape = RoundedCornerShape(16.dp),
         color = if (prominent) colors.secondaryContainer else colors.surfaceContainerLowest,
         contentColor = if (prominent) colors.onSecondaryContainer else colors.onSurface,
-        border = if (prominent) null else BorderStroke(1.dp, logColors.cardBorder),
         tonalElevation = 0.dp,
     ) {
         Row(
@@ -666,13 +655,11 @@ private fun SecondaryActionPill(
 @Composable
 private fun MissingFileNotice() {
     val colors = MaterialTheme.colorScheme
-    val logColors = LocalFrogColors.current.readingLog
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         color = colors.surfaceContainerHigh,
         contentColor = colors.onSurface,
-        border = BorderStroke(1.dp, logColors.cardBorder),
         tonalElevation = 0.dp,
     ) {
         Row(
@@ -702,7 +689,6 @@ private fun BookProgressCard(book: Book) {
 
     val badgeFill = if (finished) logColors.finished.leadingFill else logColors.inProgress.leadingFill
     val badgeInk = if (finished) logColors.finished.leadingInk else logColors.inProgress.leadingInk
-    val badgeBorder = if (finished) logColors.finished.border else logColors.inProgress.border
     val barColor = if (finished) frog.completionInk else colors.primary
     val statusText = when {
         finished -> stringResource(R.string.reading_log_finished)
@@ -720,7 +706,6 @@ private fun BookProgressCard(book: Book) {
                 shape = CircleShape,
                 color = badgeFill,
                 contentColor = badgeInk,
-                border = BorderStroke(1.dp, badgeBorder),
                 tonalElevation = 0.dp,
             ) {
                 Row(
@@ -854,7 +839,6 @@ private fun BookMetricTile(
         modifier = modifier,
         shape = RoundedCornerShape(12.dp),
         color = logColors.noteContainer,
-        border = BorderStroke(1.dp, logColors.noteBorder),
         tonalElevation = 0.dp,
     ) {
         Column(
@@ -914,7 +898,6 @@ private fun BookAboutCard(
                         shape = RoundedCornerShape(10.dp),
                         color = logColors.noteContainer,
                         contentColor = colors.onSurface,
-                        border = BorderStroke(1.dp, logColors.noteBorder),
                         tonalElevation = 0.dp,
                     ) {
                         Text(
@@ -999,7 +982,6 @@ private fun BookPersonalReadingCard(
             compact = true,
         )
 
-        HorizontalDivider(color = logColors.noteBorder)
 
         if (!review.isNullOrBlank()) {
             ReadingLogReviewPreview(review, onEditReview, previewLines = 4)
@@ -1009,7 +991,6 @@ private fun BookPersonalReadingCard(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(14.dp),
                 color = logColors.noteContainer,
-                border = BorderStroke(1.dp, logColors.noteBorder),
                 tonalElevation = 0.dp,
             ) {
                 Row(
@@ -1047,7 +1028,6 @@ private fun BookPersonalReadingCard(
         }
 
         if (!queueNote.isNullOrBlank()) {
-            HorizontalDivider(color = logColors.noteBorder)
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     text = stringResource(R.string.reading_queue_saved_note),
@@ -1235,7 +1215,6 @@ private fun BookReadingHistoryCard(
                 Surface(
                     shape = CircleShape,
                     color = logColors.noteContainer,
-                    border = BorderStroke(1.dp, logColors.noteBorder),
                     tonalElevation = 0.dp,
                 ) {
                     Text(
@@ -1260,7 +1239,6 @@ private fun BookReadingHistoryCard(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
                     color = logColors.noteContainer,
-                    border = BorderStroke(1.dp, logColors.noteBorder),
                     tonalElevation = 0.dp,
                 ) {
                     Row(

@@ -1,5 +1,7 @@
 package com.example.frogreader.ui.reader.pdf
 
+import com.example.frogreader.ui.components.frogTextFieldColors
+import androidx.compose.ui.graphics.Color
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
@@ -489,7 +491,8 @@ private fun PdfSavedQuote(
                 modifier = Modifier.fillMaxWidth().clickable(enabled = location != null) { location?.let(onNavigate) }
                     .padding(bottom = 4.dp))
             if (editingNote && onQuoteNote != null) {
-                OutlinedTextField(note, { note = it.take(20_000); pendingNote = null },
+                TextField(note, { note = it.take(20_000); pendingNote = null },
+                    colors = frogTextFieldColors(colors.control),
                     label = { Text(stringResource(R.string.pdf_saved_note_label)) },
                     modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 6, shape = RoundedCornerShape(14.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
@@ -503,7 +506,7 @@ private fun PdfSavedQuote(
                     }) { Text(stringResource(R.string.edit_save)) }
                 }
             } else if (!quote.note.isNullOrBlank()) {
-                HorizontalDivider(color = colors.track, modifier = Modifier.padding(vertical = 4.dp))
+                Spacer(Modifier.height(8.dp))
                 Row(Modifier.fillMaxWidth().padding(bottom = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
                     Icon(Icons.Rounded.EditNote, stringResource(R.string.pdf_saved_note_label),

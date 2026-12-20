@@ -59,7 +59,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -158,7 +157,6 @@ internal fun VersionTransitionCard(
         color = colors.surfaceContainerLowest,
         contentColor = colors.onSurface,
         tonalElevation = 0.dp,
-        border = BorderStroke(1.dp, colors.outlineVariant),
     ) {
         Column(
             modifier = Modifier.padding(20.dp),
@@ -419,10 +417,6 @@ private fun ReleaseTimelineNode(
             color = colors.surfaceContainerLowest,
             contentColor = colors.onSurface,
             tonalElevation = 0.dp,
-            border = BorderStroke(
-                width = if (release.isLatest) 1.5.dp else 1.dp,
-                color = if (release.isLatest) colors.primary else colors.outlineVariant,
-            ),
         ) {
             Column(Modifier.fillMaxWidth()) {
                 Row(
@@ -782,7 +776,7 @@ internal fun UpdateTransferHero(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        OutlinedButton(
+                        FilledTonalButton(
                             onClick = onCancel,
                             modifier = Modifier
                                 .weight(1f)
@@ -847,7 +841,6 @@ internal fun UpdateTransferHero(
                         color = colors.surfaceContainerLowest,
                         contentColor = colors.onSurface,
                         tonalElevation = 0.dp,
-                        border = BorderStroke(1.dp, colors.outlineVariant),
                     ) {
                         Column(
                             modifier = Modifier
@@ -896,7 +889,6 @@ internal fun UpdateTransferHero(
                         color = colors.surfaceContainerLowest,
                         contentColor = colors.onSurface,
                         tonalElevation = 0.dp,
-                        border = BorderStroke(1.dp, colors.primary),
                     ) {
                         Column(
                             modifier = Modifier
@@ -1138,7 +1130,7 @@ internal fun LibraryUpdateBanner(
         color = containerColor,
         contentColor = contentColor,
         tonalElevation = 0.dp,
-        border = BorderStroke(1.dp, if (isFailed) colors.error else colors.outlineVariant),
+        border = if (isFailed) BorderStroke(1.dp, colors.error) else null,
     ) {
         Column(
             modifier = Modifier

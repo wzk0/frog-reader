@@ -9,6 +9,7 @@ import com.example.frogreader.ui.components.FrogTextFieldShape
 import com.example.frogreader.ui.components.FrogSnackbarHost
 import android.content.Intent
 import androidx.activity.compose.BackHandler
+import com.example.frogreader.ui.components.frogTextFieldColors
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -261,7 +262,8 @@ internal fun QuotesAndBookmarksContent(
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).imePadding()) {
             if (searchVisible) {
-                OutlinedTextField(
+                TextField(
+                    colors = frogTextFieldColors(),
                     value = query, onValueChange = { changeQuery(it) }, singleLine = true,
                     enabled = editor == null,
                     placeholder = { Text(stringResource(if (selectedBookId == null) R.string.quotes_bookmarks_search_hint else R.string.quotes_bookmarks_search_book_hint)) },
@@ -696,7 +698,8 @@ private fun QuoteCard(shape: RoundedCornerShape,
 @Composable
 private fun ThoughtEditor(editor: QuoteThoughtEditor, onChange: (String) -> Unit, onSave: () -> Unit, onCancel: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedTextField(
+        TextField(
+            colors = frogTextFieldColors(),
             value = editor.text, onValueChange = onChange, label = { Text(stringResource(R.string.quotes_bookmarks_my_thoughts)) },
             placeholder = { Text(stringResource(R.string.quotes_bookmarks_thought_hint)) },
             modifier = Modifier.fillMaxWidth(), minLines = 3, maxLines = 8,

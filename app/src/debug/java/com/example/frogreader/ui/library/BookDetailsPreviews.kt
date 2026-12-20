@@ -32,6 +32,7 @@ private val previewReading = ReadingLogEntry("reading-preview", previewBook.titl
     source = ReadingLogSource.FROGREADER, startedOn = ReadingLogDate(2026, 9, 10), finishedOn = ReadingLogDate(2026, 10, 2),
     linkedBookId = previewBook.id, readingSeconds = 8400, ratingHalfStars = 9, review = previewBook.review.orEmpty())
 
+@Preview(name = "窄屏 · 色块分组", widthDp = 320, heightDp = 800, fontScale = 1.25f)
 @Preview(name = "Book · View / Light", widthDp = 393, heightDp = 920)
 @Composable fun BookViewLight() = BookPreview(AppTheme.WHITE, false)
 

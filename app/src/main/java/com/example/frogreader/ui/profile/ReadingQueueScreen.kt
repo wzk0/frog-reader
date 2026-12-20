@@ -799,7 +799,7 @@ private fun ReadingQueueEditorActions(editor: ReadingQueueEditor, busy: Boolean,
     val pickFile = { endTextInput(); actions.pickFile(null) }
     val attachButton: @Composable (Modifier) -> Unit = { modifier ->
         Box(modifier) {
-            OutlinedButton(
+            FilledTonalButton(
                 onClick = { if (attached == null) pickFile() else attachmentMenu = true },
                 enabled = !busy,
                 modifier = Modifier.fillMaxSize(),

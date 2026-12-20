@@ -1,6 +1,7 @@
 package com.example.frogreader.ui.library
 
 import android.net.Uri
+import com.example.frogreader.ui.components.frogTextFieldColors
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -37,13 +38,12 @@ import androidx.compose.material.icons.rounded.Search
 import com.example.frogreader.ui.components.FlatDropdownMenu as DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.TextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -444,7 +444,7 @@ private fun ScanShelfPicker(
 
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Box {
-            OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
+            FilledTonalButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
                 Text(
                     text = stringResource(R.string.scan_shelf_target, label),
                     modifier = Modifier.weight(1f),
@@ -479,7 +479,7 @@ private fun ScanShelfPicker(
                         onSelect(ImportShelfDestination.New((destination as? ImportShelfDestination.New)?.name ?: folderName))
                     },
                 )
-                if (shelves.isNotEmpty()) HorizontalDivider()
+                if (shelves.isNotEmpty()) Spacer(Modifier.height(8.dp))
                 shelves.forEach { shelf ->
                     DropdownMenuItem(
                         text = { Text(shelf.name.ifBlank { unnamedShelf }, maxLines = 2, overflow = TextOverflow.Ellipsis) },
@@ -492,7 +492,8 @@ private fun ScanShelfPicker(
             }
         }
         if (destination is ImportShelfDestination.New) {
-            OutlinedTextField(
+            TextField(
+                colors = frogTextFieldColors(),
                 value = destination.name,
                 onValueChange = { onSelect(ImportShelfDestination.New(it)) },
                 label = { Text(stringResource(R.string.scan_shelf_name)) },

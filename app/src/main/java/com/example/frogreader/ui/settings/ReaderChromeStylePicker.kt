@@ -1,5 +1,6 @@
 package com.example.frogreader.ui.settings
 
+import androidx.compose.foundation.layout.height
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -203,7 +204,7 @@ private fun MiniReaderChrome(
     modifier: Modifier,
 ) {
     val floating = style == ReaderChromeStyle.FLOATING
-    val outline = MaterialTheme.colorScheme.outlineVariant
+    val outline = colors.accent.copy(alpha = 0f)
     val shape = RoundedCornerShape(12.dp)
     BoxWithConstraints(
         modifier = modifier

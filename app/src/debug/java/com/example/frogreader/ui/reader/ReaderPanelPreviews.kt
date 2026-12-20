@@ -31,6 +31,7 @@ import com.example.frogreader.data.model.Book
 import com.example.frogreader.data.model.BookFormat
 import com.example.frogreader.ui.theme.FrogReaderTheme
 
+@Preview(name = "窄屏 · 色块分组", widthDp = 320, heightDp = 800, fontScale = 1.25f)
 @Preview(name = "Reader settings · compact · Light", widthDp = 393, heightDp = 760)
 @Composable
 private fun ReaderSettingsCompactPreview() = ReaderSettingsDrawerPreview(AppTheme.WHITE)

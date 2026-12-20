@@ -119,7 +119,7 @@ private fun ThemePreviewOption(
         if (selected) 1f else 0f, tween(220), label = "themePreviewSelection",
     )
     val borderColorState = animateColorAsState(
-        if (selected) scheme.primary else scheme.outlineVariant.copy(alpha = .24f),
+        if (selected) scheme.primary else scheme.primary.copy(alpha = 0f),
         tween(220), label = "themePreviewOutline",
     )
     val covers = themePreviewCoverColorsFor(theme, scheme, settings.dynamicColor)

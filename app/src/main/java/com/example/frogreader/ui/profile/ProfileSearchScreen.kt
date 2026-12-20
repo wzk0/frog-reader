@@ -9,7 +9,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -331,7 +330,6 @@ private fun ProfileSearchTopBar(
         modifier = modifier.heightIn(min = 52.dp),
         shape = RoundedCornerShape(26.dp),
         color = searchColors.searchBarContainer,
-        border = BorderStroke(1.dp, searchColors.searchBarBorder),
         tonalElevation = 0.dp,
     ) {
         Row(
@@ -441,12 +439,8 @@ private fun ProfileSearchToolbarRow(
         Surface(
             onClick = onToggleCategoryOrder,
             shape = CircleShape,
-            color = if (isCategoryOrderExpanded) scheme.secondaryContainer else Color.Transparent,
+            color = if (isCategoryOrderExpanded) scheme.secondaryContainer else scheme.surfaceContainerHigh,
             contentColor = if (isCategoryOrderExpanded) scheme.onSecondaryContainer else scheme.onSurface,
-            border = BorderStroke(
-                width = 1.dp,
-                color = if (isCategoryOrderExpanded) scheme.outline else scheme.outlineVariant,
-            ),
             tonalElevation = 0.dp,
         ) {
             Row(
@@ -493,7 +487,6 @@ private fun CategoryOrderCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
         color = searchColors.categoryOrderContainer,
-        border = BorderStroke(1.dp, searchColors.categoryOrderBorder),
         tonalElevation = 0.dp,
     ) {
         Column(

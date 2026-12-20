@@ -89,6 +89,7 @@ private val redesignedLog = listOf(
     ),
 )
 
+@Preview(name = "窄屏 · 色块分组", widthDp = 320, heightDp = 800, fontScale = 1.25f)
 @Preview(widthDp = 393, heightDp = 852)
 @Composable fun LogRedesignMidnight() = RedesignedLogPreview(AppTheme.OLED)
 

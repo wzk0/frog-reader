@@ -26,8 +26,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -164,7 +164,7 @@ internal fun CompletionPage(
                 colors = colors,
             )
             Spacer(Modifier.height(16.dp))
-            OutlinedTextField(
+            TextField(
                 value = reviewState.draft.review,
                 onValueChange = onReviewChange,
                 enabled = !reviewState.saving,
@@ -176,9 +176,11 @@ internal fun CompletionPage(
                     .bringIntoViewRequester(reviewBringIntoView)
                     .onFocusChanged { reviewFocused = it.isFocused },
                 shape = FrogTextFieldShape,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = colors.accent,
-                    unfocusedBorderColor = colors.onChromeVariant,
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = colors.control,
+                    unfocusedContainerColor = colors.control,
+                    unfocusedIndicatorColor = Color.Transparent,
+                    focusedIndicatorColor = colors.accent,
                     focusedTextColor = colors.text,
                     unfocusedTextColor = colors.text,
                     focusedLabelColor = colors.accent,

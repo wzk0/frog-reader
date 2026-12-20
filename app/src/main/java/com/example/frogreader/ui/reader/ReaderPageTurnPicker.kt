@@ -97,12 +97,8 @@ private fun PageTurnCard(
         modifier = modifier
             .heightIn(min = 108.dp)
             .clip(shape)
-            .background(if (selected) colors.control else Color.Transparent)
-            .border(
-                width = if (selected) 1.5.dp else 1.dp,
-                color = if (selected) colors.accent else colors.onChrome.copy(alpha = 0.15f),
-                shape = shape,
-            )
+            .background(if (selected) colors.selectedControl else colors.control)
+            .then(if (selected) Modifier.border(1.5.dp, colors.accent, shape) else Modifier)
             .selectable(
                 selected = selected,
                 role = Role.RadioButton,

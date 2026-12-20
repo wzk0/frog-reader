@@ -885,22 +885,12 @@ fun ReaderSettingsControls(
                 modifier = Modifier.size(22.dp),
             )
             Spacer(Modifier.width(10.dp))
-            // Auto shares the selected-setting face; manual remains an outline.
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .clip(RoundedCornerShape(20.dp))
                     .background(
-                        if (autoBrightness) panelColors.selectedControl else Color.Transparent,
-                    )
-                    .border(
-                        width = 1.dp,
-                        color = if (autoBrightness) {
-                            panelColors.selectedControlBorder
-                        } else {
-                            panelColors.onChrome.copy(alpha = 0.3f)
-                        },
-                        shape = RoundedCornerShape(20.dp),
+                        if (autoBrightness) panelColors.selectedControl else panelColors.controlButton,
                     )
                     .clickable {
                         haptics.performHapticFeedback(HapticFeedbackType.ToggleOn)

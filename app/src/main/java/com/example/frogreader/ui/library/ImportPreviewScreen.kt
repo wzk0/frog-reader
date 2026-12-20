@@ -1,6 +1,7 @@
 package com.example.frogreader.ui.library
 
 import com.example.frogreader.ui.components.rememberPredictiveBackMotion
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -22,7 +23,6 @@ import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoStories
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -181,9 +181,6 @@ fun ImportPreviewScreen(
 
             Spacer(Modifier.height(22.dp))
 
-            // The file's own facts, set into the rule that closes the title
-            // page. They belong to the download, not to the book, and this is
-            // how you say that without a label.
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -191,10 +188,7 @@ fun ImportPreviewScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                HorizontalDivider(
-                    modifier = Modifier.weight(1f),
-                    color = scheme.outlineVariant.copy(alpha = 0.45f),
-                )
+                Spacer(Modifier.weight(1f))
                 Text(
                     text = "${staged.format.name} · ${formatFileSize(staged.sizeBytes)}",
                     fontSize = 10.sp,
@@ -204,10 +198,7 @@ fun ImportPreviewScreen(
                     color = frog.ink2,
                     maxLines = 1,
                 )
-                HorizontalDivider(
-                    modifier = Modifier.weight(1f),
-                    color = scheme.outlineVariant.copy(alpha = 0.45f),
-                )
+                Spacer(Modifier.weight(1f))
             }
 
             // No heading over it. The rule above already separates it, and a

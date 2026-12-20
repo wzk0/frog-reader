@@ -145,7 +145,6 @@ internal fun ReadingLogCard(
                         .width(coverWidth)
                         .height(coverHeight)
                         .clip(RoundedCornerShape(8.dp))
-                        .border(1.dp, colors.outlineVariant.copy(alpha = 0.4f), RoundedCornerShape(8.dp))
                         .clearAndSetSemantics { },
                 ) {
                     BookCover(book, cover, 9.sp, 5.dp)
@@ -306,7 +305,6 @@ internal fun ReadingLogStatusSplitPill(
         modifier = modifier.clearAndSetSemantics { contentDescription = accessibleText },
         shape = CircleShape,
         color = pill.trailingFill,
-        border = BorderStroke(1.dp, pill.border),
         tonalElevation = 0.dp,
     ) {
         Row(
@@ -385,7 +383,6 @@ internal fun ReadingLogVerdictBadge(
         modifier = modifier.clearAndSetSemantics { contentDescription = "$verdictText, $ratingDesc" },
         shape = CircleShape,
         color = badge.fill,
-        border = BorderStroke(1.dp, badge.border),
         tonalElevation = 0.dp,
     ) {
         Text(

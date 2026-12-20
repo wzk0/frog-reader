@@ -291,7 +291,6 @@ private fun PeriodChip(
         shape = CircleShape,
         color = if (expanded) colors.primaryContainer else logColors.noteContainer,
         contentColor = if (expanded) colors.onPrimaryContainer else colors.onSurface,
-        border = BorderStroke(1.dp, if (expanded) colors.primary else logColors.noteBorder),
         tonalElevation = 0.dp,
     ) {
         Row(
@@ -334,7 +333,6 @@ private fun PeriodStepButton(
         shape = CircleShape,
         color = logColors.noteContainer,
         contentColor = if (enabled) colors.onSurface else colors.onSurface.copy(alpha = 0.34f),
-        border = BorderStroke(1.dp, if (enabled) logColors.noteBorder else logColors.noteBorder.copy(alpha = 0.45f)),
         tonalElevation = 0.dp,
     ) {
         Box(contentAlignment = Alignment.Center) {
@@ -381,10 +379,6 @@ internal fun ReadingLogMonthGrid(
                             isSelected -> colors.onPrimary
                             else -> colors.onSurface
                         },
-                        border = if (isSelected) null else BorderStroke(
-                            1.dp,
-                            if (enabled) logColors.noteBorder else logColors.noteBorder.copy(alpha = 0.38f),
-                        ),
                         tonalElevation = 0.dp,
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -472,7 +466,6 @@ internal fun ReadingLogYearWheel(
                 .height(itemHeight),
             shape = RoundedCornerShape(14.dp),
             color = colors.primaryContainer,
-            border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.45f)),
             tonalElevation = 0.dp,
         ) {}
 

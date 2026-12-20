@@ -1,9 +1,8 @@
 package com.example.frogreader.ui.library
 
+import androidx.compose.ui.graphics.Color
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -74,8 +73,7 @@ internal fun ReadingLogHeroHeader(
                     modifier = Modifier
                         .width(coverWidth)
                         .aspectRatio(2f / 3f)
-                        .clip(RoundedCornerShape(10.dp))
-                        .border(1.dp, logColors.noteBorder, RoundedCornerShape(10.dp)),
+                        .clip(RoundedCornerShape(10.dp)),
                 ) {
                     if (cover != null && cover !is File) {
                         AsyncImage(cover, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -120,7 +118,6 @@ internal fun ReadingLogHeroHeader(
                     Surface(
                         shape = CircleShape,
                         color = logColors.noteContainer,
-                        border = BorderStroke(1.dp, logColors.noteBorder),
                         tonalElevation = 0.dp,
                     ) {
                         Text(
@@ -215,7 +212,6 @@ internal fun ReadingLogDetails(
             )
 
             if (stats.isNotEmpty()) {
-                HorizontalDivider(color = logColors.noteBorder)
                 val largeText = LocalDensity.current.fontScale > 1.25f
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
                     if (largeText || (stats.size > 2 && maxWidth < 300.dp)) {
@@ -247,7 +243,6 @@ internal fun ReadingLogDetails(
                 editable = onRate != null,
                 compact = true,
             )
-            HorizontalDivider(color = logColors.noteBorder)
             if (entry.review.isNotBlank()) {
                 ReadingLogReviewPreview(entry.review, onEditReview)
             } else {
@@ -256,7 +251,6 @@ internal fun ReadingLogDetails(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
                     color = logColors.noteContainer,
-                    border = BorderStroke(1.dp, logColors.noteBorder),
                     tonalElevation = 0.dp,
                 ) {
                     Row(
@@ -353,20 +347,19 @@ private fun ReadingLogDatePair(startLabel: String, start: String?, endLabel: Str
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
         color = logColors.noteContainer,
-        border = BorderStroke(1.dp, logColors.noteBorder),
         tonalElevation = 0.dp,
     ) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             if (maxWidth < 220.dp || (largeText && maxWidth < 320.dp)) {
                 Column(Modifier.fillMaxWidth()) {
                     ReadingLogDateValue(startLabel, start, Modifier.fillMaxWidth())
-                    HorizontalDivider(Modifier.padding(horizontal = 12.dp), color = logColors.noteBorder)
+                    Spacer(Modifier.height(8.dp))
                     ReadingLogDateValue(endLabel, end, Modifier.fillMaxWidth())
                 }
             } else {
                 Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
                     ReadingLogDateValue(startLabel, start, Modifier.weight(1f))
-                    VerticalDivider(Modifier.padding(vertical = 10.dp), color = logColors.noteBorder)
+                    Spacer(Modifier.width(8.dp))
                     ReadingLogDateValue(endLabel, end, Modifier.weight(1f))
                 }
             }
@@ -410,7 +403,6 @@ private fun ReadingLogStatTile(
         modifier = modifier,
         shape = RoundedCornerShape(12.dp),
         color = logColors.noteContainer,
-        border = BorderStroke(1.dp, logColors.noteBorder),
         tonalElevation = 0.dp,
     ) {
         Column(
@@ -487,14 +479,13 @@ private fun CompactReadingReview(
     var hasOverflow by remember(review) { mutableStateOf(false) }
     ReadingLogSection {
         ReadingLogRatingEditor(rating, { onChange(it, review.orEmpty()) }, enabled, editable = editing, compact = true)
-        HorizontalDivider(color = logColors.noteBorder)
         if (editing) {
             Text(
                 text = stringResource(R.string.reading_log_review),
                 style = MaterialTheme.typography.labelMedium,
                 color = colors.onSurfaceVariant,
             )
-            OutlinedTextField(
+            TextField(
                 value = review.orEmpty(),
                 onValueChange = { onChange(rating, it.take(20000)) },
                 modifier = Modifier.fillMaxWidth(),
@@ -504,13 +495,13 @@ private fun CompactReadingReview(
                 maxLines = 8,
                 shape = RoundedCornerShape(14.dp),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                colors = OutlinedTextFieldDefaults.colors(
+                colors = TextFieldDefaults.colors(
                     focusedContainerColor = logColors.noteContainer,
                     unfocusedContainerColor = logColors.noteContainer,
                     disabledContainerColor = logColors.noteContainer,
-                    focusedBorderColor = colors.primary,
-                    unfocusedBorderColor = logColors.noteBorder,
-                    disabledBorderColor = logColors.noteBorder,
+                    focusedIndicatorColor = colors.primary,
+                    unfocusedIndicatorColor = Color.Transparent,
+                    disabledIndicatorColor = Color.Transparent,
                 ),
             )
         } else {

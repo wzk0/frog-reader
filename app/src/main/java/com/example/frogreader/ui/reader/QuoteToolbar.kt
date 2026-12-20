@@ -4,7 +4,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -460,7 +459,6 @@ private val QuoteColor.labelRes: Int
 internal data class SelectionToolbarPalette(
     val container: Color,
     val tile: Color,
-    val tileBorder: Color,
     val icon: Color,
     val label: Color,
 )
@@ -470,15 +468,13 @@ internal fun selectionToolbarPalette(colors: ReaderColors): SelectionToolbarPale
     val beige = !dark && colors.chrome == colors.background
     return if (dark) {
         // Dark / Midnight / Dynamic dark: deep dark outer tray with subtly tinted
-        // elevated tiles and a crisp accent hairline border matching the design.
+        // tonal tiles.
         val container = colors.chrome
         val baseTile = colors.controlStrong.compositeOver(container)
         val tile = colors.accent.copy(alpha = 0.05f).compositeOver(baseTile)
-        val border = colors.accent.copy(alpha = 0.16f).compositeOver(tile)
         SelectionToolbarPalette(
             container = container,
             tile = tile,
-            tileBorder = border,
             icon = colors.accent,
             label = colors.onChrome,
         )
@@ -488,7 +484,6 @@ internal fun selectionToolbarPalette(colors: ReaderColors): SelectionToolbarPale
         SelectionToolbarPalette(
             container = colors.control,
             tile = colors.controlButton,
-            tileBorder = colors.track.copy(alpha = 0.65f).compositeOver(colors.controlButton),
             icon = colors.accent,
             label = colors.onChrome,
         )
@@ -497,7 +492,6 @@ internal fun selectionToolbarPalette(colors: ReaderColors): SelectionToolbarPale
         SelectionToolbarPalette(
             container = colors.chrome,
             tile = colors.control,
-            tileBorder = colors.track.copy(alpha = 0.70f).compositeOver(colors.control),
             icon = colors.accent,
             label = colors.onChrome,
         )
@@ -519,7 +513,6 @@ private fun ToolbarTile(
         shape = RoundedCornerShape(16.dp),
         color = palette.tile,
         contentColor = palette.label,
-        border = BorderStroke(1.dp, palette.tileBorder),
         tonalElevation = 0.dp,
         modifier = modifier.graphicsLayer { alpha = if (enabled) 1f else 0.42f },
     ) {
@@ -562,7 +555,6 @@ private fun ToolbarWideTile(
         shape = RoundedCornerShape(16.dp),
         color = palette.tile,
         contentColor = palette.label,
-        border = BorderStroke(1.dp, palette.tileBorder),
         tonalElevation = 0.dp,
         modifier = modifier,
     ) {

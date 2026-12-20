@@ -9,7 +9,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -259,7 +258,6 @@ internal fun PdfSelectionActions(
                     shape = RoundedCornerShape(16.dp),
                     color = palette.tile,
                     contentColor = palette.label,
-                    border = BorderStroke(1.dp, palette.tileBorder),
                     tonalElevation = 0.dp,
                 ) {
                     Row(
@@ -318,7 +316,6 @@ private fun PdfSelectionTile(
         shape = RoundedCornerShape(16.dp),
         color = palette.tile,
         contentColor = palette.label,
-        border = BorderStroke(1.dp, palette.tileBorder),
         tonalElevation = 0.dp,
         modifier = modifier.graphicsLayer { alpha = if (enabled) 1f else 0.42f },
     ) {

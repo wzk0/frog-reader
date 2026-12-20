@@ -6,6 +6,7 @@ import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.graphics.Color
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -296,7 +297,7 @@ fun BookInfoScreen(
                 ) {
                     val logColors = LocalFrogColors.current.readingLog
                     val sheetColors = MaterialTheme.colorScheme
-                    OutlinedTextField(
+                    TextField(
                         value = draftReview,
                         onValueChange = { draftReview = it.take(20_000) },
                         modifier = Modifier.fillMaxWidth().focusRequester(reviewFocus)
@@ -307,13 +308,13 @@ fun BookInfoScreen(
                         maxLines = 8,
                         shape = RoundedCornerShape(14.dp),
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                        colors = OutlinedTextFieldDefaults.colors(
+                        colors = TextFieldDefaults.colors(
                             focusedContainerColor = logColors.noteContainer,
                             unfocusedContainerColor = logColors.noteContainer,
                             disabledContainerColor = logColors.noteContainer,
-                            focusedBorderColor = sheetColors.primary,
-                            unfocusedBorderColor = logColors.noteBorder,
-                            disabledBorderColor = logColors.noteBorder,
+                            focusedIndicatorColor = sheetColors.primary,
+                            unfocusedIndicatorColor = Color.Transparent,
+                            disabledIndicatorColor = Color.Transparent,
                         ),
                     )
                     if (state.reviewError) {

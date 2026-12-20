@@ -1,7 +1,7 @@
 package com.example.frogreader.ui.profile
 
 import com.example.frogreader.ui.components.FrogTextFieldShape
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -254,7 +254,6 @@ internal fun ReadingLogEditorForm(
                             editable = true,
                             compact = true,
                         )
-                        HorizontalDivider(color = logColors.noteBorder)
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -274,7 +273,7 @@ internal fun ReadingLogEditorForm(
                                     )
                                 }
                             }
-                            OutlinedTextField(
+                            TextField(
                                 value = draft.review,
                                 onValueChange = { actions.change(draft.copy(review = it.take(20000))) },
                                 modifier = Modifier.fillMaxWidth(),
@@ -284,13 +283,13 @@ internal fun ReadingLogEditorForm(
                                 maxLines = 8,
                                 shape = FrogTextFieldShape,
                                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                                colors = OutlinedTextFieldDefaults.colors(
+                                colors = TextFieldDefaults.colors(
                                     focusedContainerColor = logColors.noteContainer,
                                     unfocusedContainerColor = logColors.noteContainer,
                                     disabledContainerColor = logColors.noteContainer,
-                                    focusedBorderColor = colors.primary,
-                                    unfocusedBorderColor = logColors.noteBorder,
-                                    disabledBorderColor = logColors.noteBorder,
+                                    focusedIndicatorColor = colors.primary,
+                                    unfocusedIndicatorColor = Color.Transparent,
+                                    disabledIndicatorColor = Color.Transparent,
                                 ),
                             )
                         }
@@ -308,7 +307,6 @@ internal fun ReadingLogEditorForm(
             }
 
             snackbar?.let { FrogSnackbarHost(it) }
-            HorizontalDivider(color = logColors.cardBorder)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -406,7 +404,6 @@ private fun LockedFrogReaderIdentityCard(
                 Surface(
                     shape = CircleShape,
                     color = logColors.noteContainer,
-                    border = BorderStroke(1.dp, logColors.noteBorder),
                     tonalElevation = 0.dp,
                 ) {
                     Text(
@@ -438,7 +435,6 @@ private fun QuickTodayChip(
         shape = CircleShape,
         color = logColors.noteContainer,
         contentColor = colors.onSurface,
-        border = BorderStroke(1.dp, logColors.noteBorder),
         tonalElevation = 0.dp,
     ) {
         Row(
